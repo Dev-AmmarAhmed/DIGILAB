@@ -57,12 +57,23 @@ export class DigiLabEngine {
         this.lastMousePos = { x: 0, y: 0 };
         this.dragMovedDistance = 0;
 
-        this.initTouchHandlers();
+                this.initTouchHandlers();
 
         this.handleResize = this.resize.bind(this);
         window.addEventListener('resize', this.handleResize);
+
+        // Real-time ResizeObserver eliminates stretching during panel fold/unfold transitions
+        this.viewportObserver = null;
+        if (typeof ResizeObserver !== 'undefined' && this.canvas.parentElement) {
+            this.viewportObserver = new ResizeObserver(() => {
+                this.resize();
+            });
+            this.viewportObserver.observe(this.canvas.parentElement);
+        }
+
         this.resize();
     }
+
 
     // ========================================================
     // COORDINATE PROJECTION & CAMERA TRANSFORMS
@@ -487,13 +498,24 @@ export class DigiLabEngine {
     // LIFECYCLE, RESIZE & HYBRID RENDER LOOP
     // ========================================================
 
-    resize() {
+        resize() {
         const parent = this.canvas.parentElement;
         if (!parent) return;
 
-        this.width = parent.clientWidth;
-        this.height = parent.clientHeight;
-        this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const nextW = parent.clientWidth;
+        const nextH = parent.clientHeight;
+        const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (nextW === 0 || nextH === 0) return;
+
+        // Skip buffer reset if dimensions are unchanged (prevents black screen flashes)
+        if (nextW === this.width && nextH === this.height && nextDpr === this.dpr && this.canvas.width > 0) {
+            return;
+        }
+
+        this.width = nextW;
+        this.height = nextH;
+        this.dpr = nextDpr;
 
         this.canvas.width = this.width * this.dpr;
         this.canvas.height = this.height * this.dpr;
@@ -510,7 +532,13 @@ export class DigiLabEngine {
         if (this.activeExperiment && this.activeExperiment.onResize) {
             this.activeExperiment.onResize(this.width, this.height);
         }
+
+        // Immediately paint current frame synchronously so canvas is never blank/black
+        if (this.isRunning) {
+            this.render(0);
+        }
     }
+
 
     async mountExperiment(experimentInstance) {
         this.unmountExperiment();
@@ -577,10 +605,12 @@ export class DigiLabEngine {
         this.animationFrameId = requestAnimationFrame(this.loop);
     }
 
-    render(delta) {
+            render(delta) {
         const w = this.width;
         const h = this.height;
+        if (w === 0 || h === 0) return;
 
+              
         // 1. Clear 2D Overlay / Stage Canvas
         this.ctx.clearRect(0, 0, w, h);
 
@@ -693,9 +723,14 @@ export class DigiLabEngine {
         ctx.restore();
     }
 
-    destroy() {
+        destroy() {
         this.stop();
         window.removeEventListener('resize', this.handleResize);
+        if (this.viewportObserver) {
+            this.viewportObserver.disconnect();
+            this.viewportObserver = null;
+        }
         this.unmountExperiment();
     }
+
 }
