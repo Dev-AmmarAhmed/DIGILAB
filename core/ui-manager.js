@@ -40,21 +40,22 @@ export class DigiLabUIManager {
             this.dockElement.classList.add('is-dragging');
         };
 
-        const onDragMove = (clientY) => {
+                       const onDragMove = (clientY) => {
             if (!isDragging) return;
             const stageContainer = document.getElementById('simStageContainer');
-            const totalH = stageContainer ? stageContainer.clientHeight : (window.innerHeight - 52);
+            const totalH = stageContainer ? stageContainer.clientHeight : (window.innerHeight - 108);
             const deltaY = startY - clientY;
-            const nextHeight = Math.max(48, Math.min(totalH * 0.84, startHeight + deltaY));
+            const nextHeight = Math.max(54, Math.min(totalH * 0.66, startHeight + deltaY));
 
             this.dockElement.style.setProperty('--dock-height', `${nextHeight}px`);
-            if (nextHeight <= 64) {
+            if (stageContainer) {
+                stageContainer.style.setProperty('--dock-height', `${nextHeight}px`);
+            }
+            if (nextHeight <= 68) {
                 this.dockElement.classList.add('sheet-minimized');
             } else {
                 this.dockElement.classList.remove('sheet-minimized');
             }
-
-            if (this.onDockResize) this.onDockResize();
         };
 
         const onDragEnd = () => {
@@ -63,18 +64,19 @@ export class DigiLabUIManager {
             this.dockElement.classList.remove('is-dragging');
 
             const stageContainer = document.getElementById('simStageContainer');
-            const totalH = stageContainer ? stageContainer.clientHeight : (window.innerHeight - 52);
+            const totalH = stageContainer ? stageContainer.clientHeight : (window.innerHeight - 108);
             const currentH = this.dockElement.getBoundingClientRect().height;
             const ratio = currentH / Math.max(1, totalH);
 
-            if (ratio < 0.22) {
+            if (ratio < 0.24) {
                 this.setSheetSnap('minimized');
-            } else if (ratio > 0.62) {
+            } else if (ratio > 0.53) {
                 this.setSheetSnap('expanded');
             } else {
                 this.setSheetSnap('split');
             }
         };
+
 
         if (this.dragZone) {
             this.dragZone.addEventListener('touchstart', (e) => {
@@ -102,7 +104,7 @@ export class DigiLabUIManager {
             window.addEventListener('mouseup', onDragEnd);
         }
 
-        if (this.toggleBtn) {
+                     if (this.toggleBtn) {
             this.toggleBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const isLandscape = window.innerWidth > window.innerHeight;
@@ -111,7 +113,7 @@ export class DigiLabUIManager {
                     this.sheetState = isMin ? 'minimized' : 'split';
                     setTimeout(() => {
                         if (this.onDockResize) this.onDockResize();
-                    }, 250);
+                    }, 260);
                 } else {
                     if (this.sheetState === 'split') {
                         this.setSheetSnap('expanded');
@@ -129,23 +131,28 @@ export class DigiLabUIManager {
         if (!this.dockElement) return;
         this.sheetState = mode;
 
+        const stageContainer = document.getElementById('simStageContainer');
+        let nextHeight = '44%';
+
         if (mode === 'minimized') {
             this.dockElement.classList.add('sheet-minimized');
-            this.dockElement.style.setProperty('--dock-height', '48px');
+            nextHeight = '54px';
         } else if (mode === 'expanded') {
             this.dockElement.classList.remove('sheet-minimized');
-            this.dockElement.style.setProperty('--dock-height', '80vh');
+            nextHeight = '64%';
         } else {
             this.dockElement.classList.remove('sheet-minimized');
-            this.dockElement.style.setProperty('--dock-height', '48vh');
+            nextHeight = '44%';
         }
 
-        // Trigger smooth canvas recalibration during & after CSS transition
-        if (this.onDockResize) this.onDockResize();
-        setTimeout(() => {
-            if (this.onDockResize) this.onDockResize();
-        }, 250);
+        this.dockElement.style.setProperty('--dock-height', nextHeight);
+        if (stageContainer) {
+            stageContainer.style.setProperty('--dock-height', nextHeight);
+        }
     }
+
+
+
 
     // ========================================================
     // LANGUAGE & DYNAMIC CONTROLS RENDERER
