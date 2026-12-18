@@ -1,38 +1,47 @@
 :root {
-    --bg-primary: #070a13;
-    --bg-secondary: #0d1322;
-    --bg-card: rgba(16, 24, 40, 0.85);
-    --border-color: rgba(0, 240, 255, 0.2);
-    --border-focus: #00f0ff;
-    --text-primary: #f8fafc;
+    --bg-primary: #0b1120;
+    --bg-secondary: #131c31;
+    --bg-card: rgba(17, 25, 40, 0.92);
+    --bg-overlay: rgba(11, 17, 32, 0.92);
+    --border-color: rgba(56, 189, 248, 0.22);
+    --border-focus: #38bdf8;
+    --text-primary: #f1f5f9;
     --text-muted: #94a3b8;
-    --accent-cyan: #00f0ff;
-    --accent-purple: #7928ca;
+    --accent-cyan: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+    --accent-contrast: #06101d;
+    --accent-purple: #8b5cf6;
     --accent-green: #10b981;
-    --accent-red: #ef4444;
+    --accent-red: #f43f5e;
     --accent-yellow: #f59e0b;
-    --grid-line-color: rgba(0, 240, 255, 0.08);
-    --shadow-glow: 0 0 16px rgba(0, 240, 255, 0.15);
+    --grid-line-color: rgba(56, 189, 248, 0.07);
+    --shadow-card: 0 8px 24px rgba(2, 6, 23, 0.45);
+    --shadow-glow: 0 0 18px rgba(56, 189, 248, 0.18);
     --font-stack: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
     --font-urdu: "Jameel Noori Nastaleeq", "Noto Nastaliq Urdu", "Segoe UI", Tahoma, sans-serif;
 }
 
 [data-theme="light"] {
-    --bg-primary: #f8fafc;
-    --bg-secondary: #f1f5f9;
-    --bg-card: rgba(255, 255, 255, 0.94);
-    --border-color: rgba(2, 136, 209, 0.25);
-    --border-focus: #0288d1;
+    --bg-primary: #eef2f6;
+    --bg-secondary: #e2e8f0;
+    --bg-card: rgba(255, 255, 255, 0.96);
+    --bg-overlay: rgba(238, 242, 246, 0.94);
+    --border-color: rgba(15, 23, 42, 0.12);
+    --border-focus: #0284c7;
     --text-primary: #0f172a;
-    --text-muted: #64748b;
-    --accent-cyan: #0288d1;
-    --accent-purple: #6b21a8;
+    --text-muted: #475569;
+    --accent-cyan: #0284c7;
+    --accent-soft: rgba(2, 132, 199, 0.12);
+    --accent-contrast: #ffffff;
+    --accent-purple: #7c3aed;
     --accent-green: #059669;
-    --accent-red: #dc2626;
+    --accent-red: #e11d48;
     --accent-yellow: #d97706;
-    --grid-line-color: rgba(2, 136, 209, 0.06);
-    --shadow-glow: 0 0 16px rgba(2, 136, 209, 0.1);
+    --grid-line-color: rgba(2, 132, 199, 0.07);
+    --shadow-card: 0 6px 20px rgba(15, 23, 42, 0.08);
+    --shadow-glow: 0 4px 14px rgba(2, 132, 199, 0.14);
 }
+
 
 * {
     margin: 0;
@@ -105,9 +114,10 @@ body {
 }
 
 .btn-hamburger:hover, .btn-hamburger:active {
-    background: rgba(0, 240, 255, 0.12);
+    background: var(--accent-soft);
     color: var(--accent-cyan);
 }
+
 
 .brand {
     display: flex;
@@ -152,10 +162,11 @@ body {
     padding: 2px 6px;
     border-radius: 10px;
     background: var(--accent-cyan);
-    color: #000;
+    color: var(--accent-contrast);
     text-transform: uppercase;
     letter-spacing: 0.5px;
 }
+
 
 .user-name {
     font-size: 0.8rem;
@@ -188,7 +199,7 @@ body {
 
 .btn-kebab:active, .btn-kebab:hover {
     color: var(--accent-cyan);
-    background: rgba(0, 240, 255, 0.1);
+    background: var(--accent-soft);
 }
 
 .dropdown-popover {
@@ -202,11 +213,12 @@ body {
     border: 1px solid var(--border-color);
     border-radius: 10px;
     padding: 6px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), var(--shadow-glow);
+    box-shadow: var(--shadow-card), var(--shadow-glow);
     z-index: 200;
     transform-origin: top right;
     animation: menuSlideFade 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
+
 
 @keyframes menuSlideFade {
     from {
@@ -279,13 +291,28 @@ body {
 
 .theme-pill-btn.active {
     background: var(--accent-cyan);
-    color: #000;
+    color: var(--accent-contrast);
 }
+
 
 .dropdown-divider {
     height: 1px;
     background: var(--border-color);
     margin: 4px 0;
+}
+
+.settings-action {
+    color: var(--text-primary);
+    gap: 8px;
+}
+
+.settings-action svg {
+    color: var(--accent-cyan);
+}
+
+.settings-action:hover, .settings-action:active {
+    background: var(--accent-soft);
+    color: var(--accent-cyan);
 }
 
 .logout-action {
@@ -295,8 +322,9 @@ body {
 }
 
 .logout-action:hover, .logout-action:active {
-    background: rgba(239, 68, 68, 0.12);
+    background: rgba(244, 63, 94, 0.12);
 }
+
 
 /* ========================================================
    ADMIN SIDEBAR DRAWER (LEFT-TO-RIGHT)
@@ -388,10 +416,11 @@ body {
 }
 
 .admin-nav-item.active {
-    background: rgba(0, 240, 255, 0.12);
+    background: var(--accent-soft);
     border-color: var(--accent-cyan);
     color: var(--accent-cyan);
 }
+
 
 /* ========================================================
    VIEWPORT & AUTH CARD
@@ -407,14 +436,22 @@ body {
 
 body.in-simulation #appViewport {
     padding: 0;
-    height: calc(100vh - 56px);
-    min-height: calc(100vh - 56px);
+    height: calc(100dvh - 56px);
+    min-height: calc(100dvh - 56px);
     overflow: hidden;
 }
 
-body.in-simulation #mainAppHeader,
 body.in-simulation #cyber-grid-bg {
     display: none;
+}
+
+body.lab-fullscreen #mainAppHeader {
+    display: none !important;
+}
+
+body.lab-fullscreen.in-simulation #appViewport {
+    height: 100dvh;
+    min-height: 100dvh;
 }
 
 .view-panel {
@@ -430,12 +467,14 @@ body.in-simulation #cyber-grid-bg {
 
 #simulationWorkspaceView.active {
     max-width: 100vw;
-    height: calc(100vh - 56px);
+    height: 100%;
     display: flex;
     flex-direction: column;
     margin: 0;
     padding: 0;
 }
+
+
 
 
 .auth-card {
@@ -590,13 +629,13 @@ body.in-simulation #cyber-grid-bg {
 }
 
 .custom-option.selected {
-    background: rgba(0, 240, 255, 0.12);
+    background: var(--accent-soft);
     color: var(--accent-cyan);
     font-weight: 700;
 }
 
 .form-error {
-    background: rgba(239, 68, 68, 0.12);
+    background: rgba(244, 63, 94, 0.12);
     border: 1px solid var(--accent-red);
     color: var(--accent-red);
     font-size: 0.75rem;
@@ -609,18 +648,20 @@ body.in-simulation #cyber-grid-bg {
     width: 100%;
     height: 40px;
     background: var(--accent-cyan);
-    color: #000;
+    color: var(--accent-contrast);
     border: none;
     border-radius: 7px;
     font-size: 0.85rem;
     font-weight: 700;
     cursor: pointer;
-    transition: opacity 0.2s ease;
+    box-shadow: var(--shadow-glow);
+    transition: opacity 0.2s ease, transform 0.1s ease;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
 }
+
 
 .btn-primary:active {
     opacity: 0.85;
@@ -661,13 +702,14 @@ body.in-simulation #cyber-grid-bg {
 
 .badge-teacher {
     background: var(--accent-cyan);
-    color: #000;
+    color: var(--accent-contrast);
     padding: 3px 8px;
     border-radius: 12px;
     font-size: 0.65rem;
     font-weight: 700;
     display: inline-block;
 }
+
 
 .badge-student {
     background: var(--accent-green);
@@ -728,8 +770,9 @@ body.in-simulation #cyber-grid-bg {
 
 .admin-tab-btn.active, .teacher-tab-btn.active {
     background: var(--accent-cyan);
-    color: #000;
+    color: var(--accent-contrast);
 }
+
 
 .admin-tab-content, .teacher-tab-content {
     display: none;
@@ -794,6 +837,7 @@ body.in-simulation #cyber-grid-bg {
     border-radius: 12px;
     padding: 18px;
     cursor: pointer;
+    box-shadow: var(--shadow-card);
     transition: all 0.2s ease;
     display: flex;
     flex-direction: column;
@@ -829,6 +873,7 @@ body.in-simulation #cyber-grid-bg {
     border: 1px solid var(--border-color);
     border-radius: 12px;
     padding: 16px;
+    box-shadow: var(--shadow-card);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -888,12 +933,13 @@ body.in-simulation #cyber-grid-bg {
     width: 100%;
     padding: 8px;
     background: var(--accent-cyan);
-    color: #000;
+    color: var(--accent-contrast);
     border: none;
     border-radius: 6px;
     font-weight: 700;
     font-size: 0.8rem;
     cursor: pointer;
+    box-shadow: var(--shadow-glow);
     transition: opacity 0.2s ease;
 }
 
@@ -1115,12 +1161,13 @@ body.in-simulation #cyber-grid-bg {
 
 .simulation-shell {
     width: 100vw;
-    height: 100vh;
+    height: 100%;
     display: flex;
     flex-direction: column;
     overflow: hidden;
     background: var(--bg-primary);
 }
+
 
 .sim-navbar {
     height: 52px;
@@ -1175,7 +1222,7 @@ body.in-simulation #cyber-grid-bg {
 }
 
 .btn-info-badge {
-    background: rgba(0, 240, 255, 0.15);
+    background: var(--accent-soft);
     border: 1px solid var(--accent-cyan);
     color: var(--accent-cyan);
     cursor: pointer;
@@ -1203,7 +1250,7 @@ body.in-simulation #cyber-grid-bg {
 
 .btn-info-badge:active {
     background: var(--accent-cyan);
-    color: #000;
+    color: var(--accent-contrast);
     transform: scale(0.92);
 }
 
@@ -1234,8 +1281,9 @@ body.in-simulation #cyber-grid-bg {
 
 .btn-lang.active {
     background: var(--accent-cyan);
-    color: #000;
+    color: var(--accent-contrast);
 }
+
 
 .btn-sim-icon {
     background: var(--bg-secondary);
@@ -1304,16 +1352,17 @@ body.in-simulation #cyber-grid-bg {
     position: absolute;
     top: 10px;
     left: 10px;
-    background: rgba(0, 0, 0, 0.6);
+    background: var(--bg-card);
     color: var(--accent-cyan);
     font-size: 0.62rem;
     font-weight: 700;
-    padding: 2px 5px;
+    padding: 2px 6px;
     border-radius: 4px;
     border: 1px solid var(--border-color);
     pointer-events: none;
     z-index: 10;
 }
+
 
 .stage-watermark {
     position: absolute;
@@ -1364,17 +1413,18 @@ body.in-simulation #cyber-grid-bg {
 
 .btn-zoom-step:active {
     background: var(--accent-cyan);
-    color: #000;
+    color: var(--accent-contrast);
 }
 
 .zoom-slider {
     width: 80px;
     height: 4px;
     -webkit-appearance: none;
-    background: #334155;
+    background: var(--border-color);
     border-radius: 2px;
     outline: none;
 }
+
 
 .zoom-slider::-webkit-slider-thumb {
     -webkit-appearance: none;
@@ -1496,7 +1546,7 @@ body.in-simulation #cyber-grid-bg {
 .btn-popover-badge {
     background: var(--accent-cyan);
     border: none;
-    color: #000;
+    color: var(--accent-contrast);
     border-radius: 50%;
     width: 18px;
     height: 18px;
@@ -1509,6 +1559,7 @@ body.in-simulation #cyber-grid-bg {
     padding: 0;
     transition: transform 0.15s ease;
 }
+
 
 .btn-popover-badge span {
     font-size: 0.68rem;
@@ -1681,8 +1732,8 @@ body.in-simulation #cyber-grid-bg {
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     color: var(--accent-cyan);
-    background: rgba(0, 240, 255, 0.08);
-    border: 1px solid rgba(0, 240, 255, 0.22);
+    background: var(--accent-soft);
+    border: 1px solid var(--border-color);
     padding: 2px 7px;
     border-radius: 5px;
 }
@@ -1699,7 +1750,7 @@ body.in-simulation #cyber-grid-bg {
     height: 28px;
     min-width: 28px;
     border-radius: 7px;
-    background: linear-gradient(180deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.98));
+    background: var(--bg-card);
     border: 1px solid var(--border-color);
     border-bottom-width: 2px;
     color: var(--accent-cyan);
@@ -1711,13 +1762,10 @@ body.in-simulation #cyber-grid-bg {
     justify-content: center;
     cursor: pointer;
     user-select: none;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.18);
     transition: transform 0.08s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.08s ease, border-color 0.15s ease;
 }
 
-[data-theme="light"] .btn-ctrl-step {
-    background: linear-gradient(180deg, #ffffff, #e2e8f0);
-}
 
 .btn-ctrl-step:hover {
     border-color: var(--accent-cyan);
@@ -1818,18 +1866,18 @@ body.in-simulation #cyber-grid-bg {
 }
 
 .ctrl-action-btn {
-    background: linear-gradient(180deg, rgba(0, 240, 255, 0.22) 0%, rgba(2, 136, 209, 0.14) 100%);
-    border: 1px solid rgba(0, 240, 255, 0.55);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-cyan);
     border-bottom: 3px solid var(--accent-cyan);
     color: var(--accent-cyan);
-    box-shadow: 0 4px 12px rgba(0, 240, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    box-shadow: var(--shadow-glow);
 }
 
 .ctrl-switch-btn:active,
 .ctrl-action-btn:active {
     transform: translateY(2px) scale(0.975);
     border-bottom-width: 1px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
 /* Segmented Hardware Mode Selector */
@@ -1861,9 +1909,10 @@ body.in-simulation #cyber-grid-bg {
 
 .ctrl-seg-btn.active {
     background: var(--accent-cyan);
-    color: #000;
-    box-shadow: 0 2px 8px rgba(0, 240, 255, 0.3);
+    color: var(--accent-contrast);
+    box-shadow: var(--shadow-glow);
 }
+
 
 /* Live Digital Readout Telemetry Cards */
 .ctrl-readout-grid {
@@ -2027,12 +2076,13 @@ body.in-simulation #cyber-grid-bg {
 }
 
 .drawer-exp-summary {
-    background: rgba(0, 240, 255, 0.06);
+    background: var(--accent-soft);
     border: 1px solid var(--border-color);
     border-radius: 8px;
     padding: 12px;
     margin-top: auto;
 }
+
 
 .drawer-exp-summary h4 {
     font-size: 0.8rem;
@@ -2090,39 +2140,56 @@ body.in-simulation #cyber-grid-bg {
 
 @media (orientation: portrait) {
     .sim-stage-container {
-        display: flex;
-        flex-direction: column;
+        display: block;
         width: 100vw;
-        height: calc(100vh - 52px);
+        flex: 1;
+        min-height: 0;
         position: relative;
         overflow: hidden;
     }
     .sim-canvas-viewport {
         display: block;
-        position: relative;
+        position: absolute;
+        top: 0;
+        left: 0;
         width: 100%;
-        height: calc(100% - var(--dock-height, 48vh));
-        min-height: 130px;
-        flex: 1 1 auto;
+        height: 100%;
         overflow: hidden;
+        transition: none !important;
     }
     #digiLabCanvas {
         display: block;
         width: 100%;
         height: 100%;
     }
+    .canvas-zoom-dock {
+        bottom: calc(var(--dock-height, 44%) + 12px);
+        transition: bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .stage-watermark {
+        bottom: calc(var(--dock-height, 44%) + 6px);
+        transition: bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .stage-note-card {
+        bottom: calc(var(--dock-height, 44%) + 54px);
+        transition: bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
     .sim-controls-dock {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
         display: flex;
         flex-direction: column;
         width: 100%;
-        height: var(--dock-height, 48vh);
-        min-height: 48px;
-        max-height: 85vh;
-        flex: 0 0 auto;
+        height: var(--dock-height, 44%);
+        min-height: 54px;
+        max-height: 68%;
         border-top: 1px solid var(--border-color);
         border-radius: 16px 16px 0 0;
-        box-shadow: 0 -6px 25px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55);
         overflow: hidden;
+        z-index: 30;
     }
     .dock-drag-zone {
         display: flex;
@@ -2139,6 +2206,8 @@ body.in-simulation #cyber-grid-bg {
         box-sizing: border-box;
     }
 }
+
+
 
 
 /* Bilingual Urdu Nastaliq Typography Polish */
@@ -2188,13 +2257,12 @@ body.in-simulation #cyber-grid-bg {
 }
 
 #practicalLoadingOverlay {
-    background: rgba(7, 10, 19, 0.94);
+    background: var(--bg-overlay);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     z-index: 600;
 }
-s ease;
-}
+
 
 .loading-overlay.fade-out {
     opacity: 0;
@@ -2216,6 +2284,175 @@ s ease;
     letter-spacing: 1.5px;
     color: var(--text-muted);
     font-weight: 700;
+}
+
+/* ========================================================
+   LABORATORY SETTINGS MODAL, 3-BUTTON GRAPHICS & TOGGLES
+   ======================================================== */
+
+.settings-modal-card {
+    max-width: 420px;
+}
+
+.settings-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.settings-card-block {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 12px;
+}
+
+.settings-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.settings-title {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    display: block;
+}
+
+.settings-hint {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--accent-cyan);
+}
+
+.settings-sub {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    display: block;
+    margin-top: 2px;
+}
+
+/* 3 Mutually Exclusive Graphics Quality Buttons */
+.graphics-btn-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.gfx-choice-btn {
+    padding: 9px 8px;
+    border-radius: 8px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-bottom-width: 3px;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.gfx-choice-btn:active {
+    transform: translateY(2px) scale(0.97);
+    border-bottom-width: 1px;
+}
+
+.gfx-choice-btn.active {
+    background: var(--accent-cyan);
+    border-color: var(--accent-cyan);
+    color: var(--accent-contrast);
+    box-shadow: var(--shadow-glow);
+}
+
+/* Settings Toggle Switch Rows */
+.settings-toggle-row {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 11px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.settings-toggle-info {
+    flex: 1;
+}
+
+.hw-toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 46px;
+    height: 26px;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.hw-toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.hw-toggle-track {
+    position: absolute;
+    inset: 0;
+    background: rgba(148, 163, 184, 0.28);
+    border: 1px solid var(--border-color);
+    border-radius: 26px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.hw-toggle-track::before {
+    content: "";
+    position: absolute;
+    height: 18px;
+    width: 18px;
+    left: 3px;
+    top: 3px;
+    background: #ffffff;
+    border-radius: 50%;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hw-toggle-switch input:checked + .hw-toggle-track {
+    background: var(--accent-cyan);
+    border-color: var(--accent-cyan);
+}
+
+.hw-toggle-switch input:checked + .hw-toggle-track::before {
+    transform: translateX(20px);
+}
+
+.settings-footer-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.btn-secondary-outline {
+    height: 40px;
+    padding: 0 14px;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    border-radius: 7px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.btn-secondary-outline:hover,
+.btn-secondary-outline:active {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
 }
 
 .hidden {
