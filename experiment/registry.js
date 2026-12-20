@@ -3,27 +3,22 @@
 // Jab bhi naya experiment aaye, bas uska path neeche list me add karein.
 // ========================================================
 
+
 export const REGISTERED_EXPERIMENTS = [
-    // Class 12 • Physics • Chapter 9: Complete Ray & Wave Optics Suite
-    "../experiments/12/physics/09-optics.js",
-  
-    // Class 10 • Science 1 • Chapter 1: Simple Pendulum (Gravitation)
-    "../experiments/10/science-1/01-simple-pendulum.js",
+    "../experiments/10/science-1/2d-01Pendulum.js",
+    "../experiments/10/science-1/3d-01Pendulum.js",
 
-    // Class 10 • Science 1 • Chapter 4: Ohm's Law (Effects of Electric Current)
-    "../experiments/10/science-1/04-ohms-law.js",
+        // Class 10 • Science 1 • Chapter 1: Free Fall & Weight Variation
+    "../experiments/10/science-1/2d-02FreeFall.js",
+    "../experiments/10/science-1/3d-02FreeFall.js",
 
-    "../experiments/10/science-1/01-free-fall.js",
+        // Class 10 • Science 1 • Chapter 2: Modern Periodic Table (118 Elements)
+    "../experiments/10/science-1/2d-03PeriodicTable.js",
+    "../experiments/10/science-1/3d-03PeriodicTable.js",
 
-    "../experiments/10/science-1/01-keplers-laws.js",
+        // Class 10 • Science 1 • Chapter 1: Kepler's Laws of Planetary Motion
+    "../experiments/10/science-1/2d-03KeplersLaws.js",
+    "../experiments/10/science-1/3d-03KeplersLaws.js",
 
-    "../experiments/10/science-1/01-equations-of-motion.js",
 
-    "../experiments/10/science-1/02-periodic-trends.js",
-
-    "../experiments/10/science-1/03-types-of-reactions.js",
-
-    "../experiments/10/science-1/09-ray-optics.js"
-
-  
 ];
