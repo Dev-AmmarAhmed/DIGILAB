@@ -90,13 +90,29 @@
                         <label for="loginPassword">Access Key</label>
                         <input type="password" id="loginPassword" required placeholder="••••••••" autocomplete="current-password">
                     </div>
-                    <div id="authErrorMessage" class="form-error hidden"></div>
-                    <button type="submit" id="loginSubmitBtn" class="btn-primary">
-                        <span>Authenticate</span>
-                    </button>
-                </form>
-            </div>
-        </section>
+                     <div id="authErrorMessage" class="form-error hidden"></div>
+ <button type="submit" id="loginSubmitBtn" class="btn-primary">
+ <span>Authenticate</span>
+ </button>
+ <div class="auth-link-row">
+ <button type="button" id="btnShowForgotPassword" class="btn-link-subtle">Forgot Password?</button>
+ </div>
+ </form>
+
+ <div id="forgotPasswordBox" class="forgot-reset-box hidden">
+ <div class="form-group">
+ <label for="resetEmailInput">Registered Email Address</label>
+ <input type="email" id="resetEmailInput" placeholder="Enter your email" autocomplete="email">
+ </div>
+ <div id="resetStatusMessage" class="form-error hidden"></div>
+ <button type="button" id="btnSendResetLink" class="btn-primary">Send Reset Link</button>
+ <div class="auth-link-row">
+ <button type="button" id="btnCancelForgotPassword" class="btn-link-subtle">Back to Sign In</button>
+ </div>
+ </div>
+ </div>
+ </section>
+
 
         <!-- Admin Dashboard View -->
         <section id="adminDashboardView" class="view-panel hidden">
@@ -110,7 +126,7 @@
                         </div>
                         <button id="btnCloseAdminDrawer" class="btn-close-drawer" aria-label="Close Sidebar">&times;</button>
                     </div>
-                    <nav class="admin-drawer-menu">
+                                        <nav class="admin-drawer-menu">
                         <button type="button" class="admin-nav-item active" id="btnAdminNavUsers">
                             <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
                                 <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
@@ -130,130 +146,138 @@
                             </svg>
                             <span>Direct Lab Access</span>
                         </button>
+                                        <button type="button" class="admin-nav-item" id="btnAdminNavUsersDirectory">
+                            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="9" cy="7" r="4"></circle>
+                                <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            </svg>
+                            <span>Users</span>
+                        </button>
+                        <button type="button" class="admin-nav-item" id="btnAdminNavLogs">
+                            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline>
+                                <line x1="16" y1="13" x2="8" y2="13"></line>
+                                <line x1="16" y1="17" x2="8" y2="17"></line>
+                                <polyline points="10 9 9 9 8 9"></polyline>
+                            </svg>
+                            <span>Session Logs</span>
+                        </button>
+
                     </nav>
                 </aside>
             </div>
 
+
             <!-- View A: Users & Controls Management -->
             <div id="adminUsersManagementSection" class="dashboard-shell">
-                <div class="dashboard-header">
+                              <div class="dashboard-header">
                     <div>
                         <h2>Administrative Control Center</h2>
                         <span class="badge-super-admin">SUPER ADMIN LOCK ACTIVE</span>
                     </div>
-                    <div class="admin-quick-actions">
-                        <button id="openRegisterTeacherModalBtn" class="btn-action">
-                            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none">
-                                <line x1="12" y1="5" x2="12" y2="19"></line>
-                                <line x1="5" y1="12" x2="19" y2="12"></line>
-                            </svg>
-                            Register Teacher
-                        </button>
-                        <button id="openRegisterStudentModalBtn" class="btn-action">
-                            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none">
-                                <line x1="12" y1="5" x2="12" y2="19"></line>
-                                <line x1="5" y1="12" x2="19" y2="12"></line>
-                            </svg>
-                            Register Student
-                        </button>
-                    </div>
                 </div>
 
-                <div class="admin-tabs">
+
+                               <div class="admin-tabs">
                     <button class="admin-tab-btn active" data-tab="tabExperiments">Experiment Controls</button>
-                    <button class="admin-tab-btn" data-tab="tabTeachers">Teachers Directory</button>
-                    <button class="admin-tab-btn" data-tab="tabStudents">Students Directory</button>
                 </div>
 
-                                <div id="tabExperiments" class="admin-tab-content active">
-                    <div class="filter-bar">
-                        <label>Select Standard / Class:</label>
-                        <div class="custom-select-wrapper" id="adminClassCustomSelect">
-                            <div class="custom-select-trigger compact-trigger" data-value="10">
-                                <span>Class 10</span>
-                                <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                            </div>
-                            <div class="custom-select-options hidden">
-                                <div class="custom-option" data-value="12">Class 12</div>
-                                <div class="custom-option" data-value="11">Class 11</div>
-                                <div class="custom-option selected" data-value="10">Class 10</div>
-                                <div class="custom-option" data-value="9">Class 9</div>
-                                <div class="custom-option" data-value="8">Class 8</div>
-                                <div class="custom-option" data-value="7">Class 7</div>
-                                <div class="custom-option" data-value="6">Class 6</div>
-                                <div class="custom-option" data-value="5">Class 5</div>
-                                <div class="custom-option" data-value="4">Class 4</div>
-                                <div class="custom-option" data-value="3">Class 3</div>
-                                <div class="custom-option" data-value="2">Class 2</div>
-                                <div class="custom-option" data-value="1">Class 1</div>
-                            </div>
-                            <input type="hidden" id="adminClassSelector" value="10">
-                        </div>
-                    </div>
+                               <div id="tabExperiments" class="admin-tab-content active">
+     <div class="admin-controls-toolbar">
+         <div class="filter-bar" style="margin-bottom: 0;">
+             <label>Select Standard / Class:</label>
+             <div class="custom-select-wrapper" id="adminClassCustomSelect">
+                 <div class="custom-select-trigger compact-trigger" data-value="10">
+                     <span>Class 10</span>
+                     <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                 </div>
+                 <div class="custom-select-options hidden">
+                     <div class="custom-option" data-value="12">Class 12</div>
+                     <div class="custom-option" data-value="11">Class 11</div>
+                     <div class="custom-option selected" data-value="10">Class 10</div>
+                     <div class="custom-option" data-value="9">Class 9</div>
+                     <div class="custom-option" data-value="8">Class 8</div>
+                     <div class="custom-option" data-value="7">Class 7</div>
+                     <div class="custom-option" data-value="6">Class 6</div>
+                     <div class="custom-option" data-value="5">Class 5</div>
+                     <div class="custom-option" data-value="4">Class 4</div>
+                     <div class="custom-option" data-value="3">Class 3</div>
+                     <div class="custom-option" data-value="2">Class 2</div>
+                     <div class="custom-option" data-value="1">Class 1</div>
+                 </div>
+                 <input type="hidden" id="adminClassSelector" value="10">
+             </div>
+             <span id="adminExpCountBadge" class="admin-count-pill">0 Modules</span>
+         </div>
+
+         <div id="adminExamLockBar" class="admin-exam-lock-bar">
+             <div class="admin-exam-lock-info">
+                 <span class="settings-title">Exam / Lab Freeze Mode</span>
+                 <span class="settings-sub">Temporarily lock all practicals for students in this class</span>
+             </div>
+             <label class="hw-toggle-switch" title="Toggle Exam / Lab Freeze Mode">
+                 <input type="checkbox" id="adminExamLockToggle">
+                 <span class="hw-toggle-track"></span>
+             </label>
+         </div>
+
+         <div class="admin-filter-row">
+             <input type="text" id="adminExpSearchInput" class="admin-search-input" placeholder="Search experiment title or key..." autocomplete="off">
+             <div class="custom-select-wrapper" id="adminExpSubjectCustomSelect">
+                 <div class="custom-select-trigger compact-trigger" data-value="all">
+                     <span>All Subjects</span>
+                     <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                 </div>
+                 <div class="custom-select-options hidden">
+                     <div class="custom-option selected" data-value="all">All Subjects</div>
+                     <div class="custom-option" data-value="Science 1">Science 1</div>
+                     <div class="custom-option" data-value="Science 2">Science 2</div>
+                     <div class="custom-option" data-value="Physics">Physics</div>
+                     <div class="custom-option" data-value="Chemistry">Chemistry</div>
+                     <div class="custom-option" data-value="Biology">Biology</div>
+                     <div class="custom-option" data-value="Mathematics">Mathematics</div>
+                     <div class="custom-option" data-value="General Science">General Science</div>
+                 </div>
+                 <input type="hidden" id="adminExpSubjectFilter" value="all">
+             </div>
+         </div>
+
+         <div class="admin-bulk-bar">
+             <span class="admin-bulk-label">Bulk Actions:</span>
+             <div class="admin-bulk-buttons">
+                 <button type="button" id="btnBulkUnlockAll" class="btn-bulk-action bulk-unlock">Unlock All</button>
+                 <button type="button" id="btnBulkLockAll" class="btn-bulk-action bulk-lock">Lock All</button>
+                 <button type="button" id="btnBulkHideAll" class="btn-bulk-action bulk-hide">Hide All</button>
+             </div>
+         </div>
+     </div>
+
+         <div class="table-container">
+         <table class="data-table">
+             <thead>
+                 <tr>
+                     <th>Designation</th>
+                     <th>Access Status</th>
+                     <th>Default View</th>
+                     <th>Language Policy</th>
+                     <th>Authorization Mode</th>
+                 </tr>
+             </thead>
+             <tbody id="experimentsTableBody">
+                 <tr>
+                     <td colspan="5" class="text-center">Loading registry records...</td>
+                 </tr>
+             </tbody>
+         </table>
+     </div>
+
+ </div>
 
 
-                    <div class="table-container">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Experiment Key</th>
-                                    <th>Designation</th>
-                                    <th>Access Status</th>
-                                    <th>Authorization Mode</th>
-                                </tr>
-                            </thead>
-                            <tbody id="experimentsTableBody">
-                                <tr>
-                                    <td colspan="4" class="text-center">Loading registry records...</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div id="tabTeachers" class="admin-tab-content hidden">
-                    <div class="table-container">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>User ID</th>
-                                    <th>Full Name</th>
-                                    <th>Email</th>
-                                    <th>Assigned Classes</th>
-                                    <th>Status</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="teachersTableBody">
-                                <tr>
-                                    <td colspan="6" class="text-center">Loading faculty records...</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div id="tabStudents" class="admin-tab-content hidden">
-                    <div class="table-container">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>User ID</th>
-                                    <th>Full Name</th>
-                                    <th>Class</th>
-                                    <th>Mobile Contact</th>
-                                    <th>Status</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="studentsTableBody">
-                                <tr>
-                                    <td colspan="6" class="text-center">Loading student records...</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                
             </div>
 
             <!-- View B: Direct Lab Simulator Explorer -->
@@ -302,14 +326,282 @@
                 <div id="adminLabSubjectsView" class="cards-grid"></div>
 
                 <div id="adminLabExperimentsView" class="hidden">
-                    <div class="sub-view-header">
-                        <h3 id="adminSelectedSubjectTitle">Practical Simulations</h3>
-                        <p id="adminSelectedSubjectSub">Launch physical apparatus and runtime numerical telemetry.</p>
-                    </div>
-                    <div id="adminExperimentCardsDeck" class="cards-grid"></div>
-                </div>
-            </div>
-        </section>
+ <div class="sub-view-header">
+ <h3 id="adminSelectedSubjectTitle">Practical Simulations</h3>
+ <p id="adminSelectedSubjectSub">Launch physical apparatus and runtime numerical telemetry.</p>
+ </div>
+ <div id="adminExperimentCardsDeck" class="cards-grid"></div>
+ </div>
+ </div>
+
+ <!-- View C: Admin Session Logs & Student Analytics -->
+ <div id="adminLogsSection" class="dashboard-shell hidden">
+ <div class="dashboard-header">
+ <div>
+ <h2>Session Logs & Analytics</h2>
+ <span id="logsCacheStatusBadge" class="admin-count-pill">Cache Ready • 0 Logs</span>
+ </div>
+ <div class="admin-quick-actions">
+ <button type="button" id="btnSyncLogsNow" class="btn-action">
+ <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <polyline points="23 4 23 10 17 10"></polyline>
+ <polyline points="1 20 1 14 7 14"></polyline>
+ <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+ </svg>
+ Sync Now
+ </button>
+ </div>
+ </div>
+
+ <!-- List View: Search + Vertical Student Profiles -->
+ <div id="logsProfilesListView">
+ <div class="logs-toolbar">
+ <input type="text" id="logsSearchInput" class="admin-search-input" placeholder="Search by student name, user ID, or class (e.g. 10)..." autocomplete="off">
+ <div class="logs-filter-controls">
+ <div class="custom-select-wrapper logs-class-select-wrap" id="logsClassCustomSelect">
+ <div class="custom-select-trigger compact-trigger" data-value="all">
+ <span>All Classes (1–12)</span>
+ <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><polyline points="6 9 12 15 18 9"></polyline></svg>
+ </div>
+ <div class="custom-select-options hidden">
+ <div class="custom-option selected" data-value="all">All Classes (1–12)</div>
+ <div class="custom-option" data-value="1">Class 1</div>
+ <div class="custom-option" data-value="2">Class 2</div>
+ <div class="custom-option" data-value="3">Class 3</div>
+ <div class="custom-option" data-value="4">Class 4</div>
+ <div class="custom-option" data-value="5">Class 5</div>
+ <div class="custom-option" data-value="6">Class 6</div>
+ <div class="custom-option" data-value="7">Class 7</div>
+ <div class="custom-option" data-value="8">Class 8</div>
+ <div class="custom-option" data-value="9">Class 9</div>
+ <div class="custom-option" data-value="10">Class 10</div>
+ <div class="custom-option" data-value="11">Class 11</div>
+ <div class="custom-option" data-value="12">Class 12</div>
+ </div>
+ <input type="hidden" id="logsClassFilter" value="all">
+ </div>
+ <div class="native-picker-wrap">
+ <input type="hidden" id="logsDateFilter" value="">
+ <button type="button" id="btnLogsDateTrigger" class="native-picker-trigger logs-compact-picker" data-picker="date" data-target="logsDateFilter" data-placeholder="Filter Date" aria-label="Filter by Date">
+ <span class="native-picker-text is-placeholder">Filter Date</span>
+ <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+ <line x1="16" y1="2" x2="16" y2="6"></line>
+ <line x1="8" y1="2" x2="8" y2="6"></line>
+ <line x1="3" y1="10" x2="21" y2="10"></line>
+ </svg>
+ </button>
+ </div>
+ <button type="button" id="btnClearLogsFilters" class="btn-secondary-outline logs-clear-btn">Clear</button>
+ </div>
+ </div>
+
+ <div id="logsResultsMeta" class="logs-results-meta">Showing 0 student profile(s)</div>
+ <div id="logsStudentListContainer" class="logs-student-list">
+ <div class="admin-placeholder-box"><p>No cached session logs found. Click Sync Now to load records.</p></div>
+ </div>
+ </div>
+
+ <!-- Detail View: Selected Student Analytics Chart -->
+ <div id="logsStudentDetailView" class="hidden">
+ <div class="logs-detail-topbar">
+ <button type="button" id="btnBackToLogsList" class="btn-breadcrumb">
+ <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+ Back to Profiles
+ </button>
+ <button type="button" id="btnOpenSpecificDateModal" class="btn-action">View Specific</button>
+ </div>
+
+ <div class="logs-student-hero">
+ <div id="logsDetailAvatar" class="logs-avatar logs-avatar-lg">ST</div>
+ <div class="logs-hero-info">
+ <h3 id="logsDetailName">Student Name</h3>
+ <div class="logs-hero-meta">
+ <span id="logsDetailUserId" class="logs-meta-chip">DIGI-S01</span>
+ <span id="logsDetailClass" class="badge-student">Class 10</span>
+ </div>
+ </div>
+ </div>
+
+ <div class="logs-kpi-grid">
+ <div class="logs-kpi-card">
+ <span class="logs-kpi-label">Last Seen</span>
+ <strong id="logsDetailLastSeen" class="logs-kpi-val">-</strong>
+ </div>
+ <div class="logs-kpi-card">
+ <span class="logs-kpi-label">Total Sessions</span>
+ <strong id="logsDetailTotalSessions" class="logs-kpi-val">0</strong>
+ </div>
+ <div class="logs-kpi-card">
+ <span class="logs-kpi-label">Total Duration</span>
+ <strong id="logsDetailTotalDuration" class="logs-kpi-val">0s</strong>
+ </div>
+ <div class="logs-kpi-card">
+ <span class="logs-kpi-label">Experiments Used</span>
+ <strong id="logsDetailTotalExperiments" class="logs-kpi-val">0</strong>
+ </div>
+ </div>
+
+ <div class="logs-chart-card">
+ <div class="logs-chart-header">
+ <h4>Experiments Activity Graph</h4>
+ <span id="logsChartSubtitle" class="settings-hint">Completed / Opened Modules</span>
+ </div>
+ <div class="logs-chart-canvas-wrap">
+ <canvas id="studentActivityChart" height="220"></canvas>
+ </div>
+ </div>
+ </div>
+ </div>
+
+ <!-- View D: Admin Users Directory & Profile Page -->
+ <div id="adminUsersDirectorySection" class="dashboard-shell hidden">
+ <div class="dashboard-header">
+ <div>
+ <h2>Users Directory</h2>
+ <span id="usersDirCountBadge" class="admin-count-pill">0 Profiles</span>
+ </div>
+ <div class="admin-quick-actions">
+ <button type="button" id="btnRefreshUsersDir" class="btn-action">
+ <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <polyline points="23 4 23 10 17 10"></polyline>
+ <polyline points="1 20 1 14 7 14"></polyline>
+ <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+ </svg>
+ Refresh
+ </button>
+ <div class="menu-anchor reg-dropdown-anchor">
+ <button type="button" id="btnNewRegistration" class="btn-action btn-action-primary" aria-haspopup="true" aria-expanded="false">
+ <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <line x1="12" y1="5" x2="12" y2="19"></line>
+ <line x1="5" y1="12" x2="19" y2="12"></line>
+ </svg>
+ New Registration
+ <svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <polyline points="6 9 12 15 18 9"></polyline>
+ </svg>
+ </button>
+ <div id="newRegistrationMenu" class="dropdown-popover reg-dropdown-menu hidden" role="menu">
+ <button type="button" id="btnRegOptionTeacher" class="dropdown-item reg-dropdown-item" role="menuitem">
+ <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+ <circle cx="12" cy="7" r="4"></circle>
+ </svg>
+ <span>Teacher</span>
+ </button>
+ <div class="dropdown-divider"></div>
+ <button type="button" id="btnRegOptionStudent" class="dropdown-item reg-dropdown-item" role="menuitem">
+ <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+ <circle cx="8.5" cy="7" r="4"></circle>
+ <polyline points="17 11 19 13 23 9"></polyline>
+ </svg>
+ <span>Student</span>
+ </button>
+ </div>
+ </div>
+ </div>
+ </div>
+
+
+ <!-- Directory List View -->
+ <div id="usersDirListView">
+ <div class="users-dir-subtabs" role="tablist" aria-label="User Role Filter">
+ <button type="button" class="users-dir-subtab active" data-dir-role="teacher" id="btnDirTabTeachers">Teachers</button>
+ <button type="button" class="users-dir-subtab" data-dir-role="student" id="btnDirTabStudents">Students</button>
+ </div>
+
+ <div class="users-dir-search-wrap">
+ <svg class="users-dir-search-icon" viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+ <circle cx="11" cy="11" r="8"></circle>
+ <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+ </svg>
+ <input type="text" id="usersDirSearchInput" class="users-dir-search-input" placeholder="Search by name or username (e.g. DIGI-S01)..." autocomplete="off">
+ <button type="button" id="btnClearUsersDirSearch" class="users-dir-search-clear hidden" aria-label="Clear Search">&times;</button>
+ </div>
+
+ <div id="usersDirCardsContainer" class="logs-student-list">
+ <div class="admin-placeholder-box"><p>Loading user profiles...</p></div>
+ </div>
+ </div>
+
+ <!-- User Profile Detail View -->
+ <div id="usersDirProfileView" class="hidden">
+ <div class="users-profile-topbar">
+ <button type="button" id="btnBackToUsersDirList" class="btn-breadcrumb">
+ <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+ Back to Directory
+ </button>
+ <div class="users-profile-action-icons">
+ <button type="button" id="btnEditSelectedProfile" class="btn-profile-icon-only" title="Edit Profile" aria-label="Edit Profile">
+ <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+ <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+ </svg>
+ </button>
+ <button type="button" id="btnOpenUserActionsModal" class="btn-profile-icon-only btn-profile-actions-trigger" title="Account Actions" aria-label="Account Actions">
+ <svg viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <circle cx="12" cy="12" r="1"></circle>
+ <circle cx="12" cy="5" r="1"></circle>
+ <circle cx="12" cy="19" r="1"></circle>
+ </svg>
+ </button>
+ </div>
+ </div>
+
+
+ <div class="users-profile-card">
+ <div class="users-profile-hero">
+ <div id="usersDirProfileAvatar" class="logs-avatar logs-avatar-lg">US</div>
+ <div class="logs-hero-info">
+ <h3 id="usersDirProfileName">User Name</h3>
+ <div class="logs-hero-meta">
+ <span id="usersDirProfileRoleBadge" class="badge-student">STUDENT</span>
+ <span id="usersDirProfileStatusBadge" class="badge-student">ACTIVE</span>
+ </div>
+ </div>
+ </div>
+
+ <div class="users-profile-info-grid">
+ <div class="users-info-tile">
+ <span class="logs-kpi-label">Username / ID</span>
+ <strong id="usersDirProfileUsername" class="users-info-val">-</strong>
+ </div>
+ <div class="users-info-tile">
+ <span class="logs-kpi-label" id="usersDirProfileClassLabel">Class</span>
+ <strong id="usersDirProfileClass" class="users-info-val">-</strong>
+ </div>
+ <div class="users-info-tile">
+ <span class="logs-kpi-label">Contact Number</span>
+ <strong id="usersDirProfilePhone" class="users-info-val">-</strong>
+ </div>
+ <div class="users-info-tile">
+ <span class="logs-kpi-label">Email Address</span>
+ <strong id="usersDirProfileEmail" class="users-info-val">-</strong>
+ </div>
+ </div>
+ </div>
+
+ <div class="logs-kpi-grid">
+ <div class="logs-kpi-card">
+ <span class="logs-kpi-label">Last Seen</span>
+ <strong id="usersDirProfileLastSeen" class="logs-kpi-val">Never</strong>
+ </div>
+ <div class="logs-kpi-card">
+ <span class="logs-kpi-label">Total Experiments</span>
+ <strong id="usersDirProfileTotalExps" class="logs-kpi-val">0</strong>
+ </div>
+ <div class="logs-kpi-card">
+ <span class="logs-kpi-label">Total Active Time</span>
+ <strong id="usersDirProfileActiveMins" class="logs-kpi-val">0 mins</strong>
+ </div>
+ </div>
+
+ </div>
+ </div>
+ </section>
+
+
 
         <!-- Teacher Dashboard View -->
         <section id="teacherDashboardView" class="view-panel hidden">
@@ -431,7 +723,11 @@
                     </div>
 
                     </div>
-                    <div class="sim-nav-right">
+                                        <div class="sim-nav-right">
+                        <div id="adminRenderModeSwitcher" class="render-mode-switcher hidden" role="group" aria-label="Render Mode">
+                            <button type="button" id="btnMode2D" class="btn-render-mode" data-mode="2d" title="Switch to 2D View">2D</button>
+                            <button type="button" id="btnMode3D" class="btn-render-mode" data-mode="3d" title="Switch to 3D View">3D</button>
+                        </div>
                         <button id="btnToggleFullscreen" class="btn-sim-icon" title="Full Screen View" aria-label="Full Screen View">
                             <svg id="iconEnterFS" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none">
                                 <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
@@ -440,18 +736,15 @@
                                 <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"></path>
                             </svg>
                         </button>
-                        <div class="lang-switcher">
+                                                <div class="lang-switcher">
                             <button id="btnLangEN" class="btn-lang active">EN</button>
                             <button id="btnLangUR" class="btn-lang">اردو</button>
                         </div>
-                        <button id="btnResetSimulation" class="btn-sim-icon" title="Reset Circuit State">
-                            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
-                        </button>
                     </div>
                 </div>
 
                 <div class="sim-stage-container" id="simStageContainer">
-                                        <div class="sim-canvas-viewport" id="canvasViewportWrapper">
+                   <div class="sim-canvas-viewport" id="canvasViewportWrapper">
                         <div id="digiLab3DContainer" class="sim-3d-layer"></div>
                         <canvas id="digiLabCanvas"></canvas>
                         <div id="fpsCounter" class="fps-badge">-- FPS</div>
@@ -514,7 +807,7 @@
 
                 </div>
 
-                <div id="apparatusDrawerOverlay" class="drawer-overlay hidden">
+                               <div id="apparatusDrawerOverlay" class="drawer-overlay hidden">
                     <aside id="apparatusInfoDrawer" class="apparatus-drawer">
                         <div class="drawer-header">
                             <h3>Apparatus & Laboratory Specifications</h3>
@@ -525,7 +818,58 @@
                 </div>
             </div>
         </section>
+
+        <!-- Account Suspended Full-Screen View -->
+        <section id="suspendedAccountView" class="view-panel hidden">
+            <div class="suspended-topbar">
+                <div class="brand">
+                    <span class="brand-badge">DIGILAB</span>
+                    <span class="brand-sub">VIRTUAL</span>
+                </div>
+                <div class="menu-anchor">
+                    <button type="button" id="suspendedMenuBtn" class="btn-kebab" aria-label="Open Suspension Menu">
+                        <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="1"></circle>
+                            <circle cx="12" cy="5" r="1"></circle>
+                            <circle cx="12" cy="19" r="1"></circle>
+                        </svg>
+                    </button>
+                    <div id="suspendedDropdownMenu" class="dropdown-popover hidden">
+                        <button type="button" id="btnSuspendedLogout" class="dropdown-item logout-action">
+                            <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                                <polyline points="16 17 21 12 16 7"></polyline>
+                                <line x1="21" y1="12" x2="9" y2="12"></line>
+                            </svg>
+                            <span>Logout</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="suspended-center-wrap">
+                <div class="suspended-card">
+                    <div class="suspended-icon-wrap" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="32" height="32" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="12 6 12 12 16 14"></polyline>
+                        </svg>
+                    </div>
+                    <h2 class="suspended-title">Account Suspended</h2>
+                    <p class="suspended-message">Your account has been suspended by admin.</p>
+                    <div id="suspendedCountdownTimer" class="suspended-countdown">-- Days -- Hours -- Mins -- Sec</div>
+                    <div class="suspended-until-box">
+                        <span class="suspended-until-label">Suspended Until</span>
+                        <strong id="suspendedUntilDisplay" class="suspended-until-value">-</strong>
+                    </div>
+                    <button type="button" id="btnSuspendedRetryLogin" class="btn-primary hidden" style="margin-top: 14px;">
+                        Continue to Account
+                    </button>
+                </div>
+            </div>
+        </section>
     </main>
+
 
     <!-- Modal: Register Teacher -->
     <div id="modalRegisterTeacher" class="modal-overlay hidden">
@@ -560,9 +904,10 @@
                     <input type="email" id="teacherRegEmail" required placeholder="teacher@mmislamic.edu">
                 </div>
                 <div class="form-group">
-                    <label for="teacherRegPassword">Default Access Passcode *</label>
-                    <input type="password" id="teacherRegPassword" required minlength="6" placeholder="Min 6 characters">
-                </div>
+ <label for="teacherRegPassword">Default Access Passcode (Auto: NAME5-PHONE10) *</label>
+ <input type="text" id="teacherRegPassword" required minlength="6" placeholder="e.g. AMMAR-9326413621" autocomplete="new-password">
+ </div>
+
                 <div class="form-group">
                     <label>Assigned Standards (Multiple Selection) *</label>
                     <div class="checkbox-grid-compact">
@@ -646,9 +991,10 @@
                         <input type="tel" id="studentRegPhone" required placeholder="10-Digit Mobile" pattern="[0-9]{10}">
                     </div>
                     <div class="form-group flex-1">
-                        <label for="studentRegPassword">Access Key *</label>
-                        <input type="password" id="studentRegPassword" required minlength="6" placeholder="Min 6 chars">
-                    </div>
+ <label for="studentRegPassword">Default Password (Auto) *</label>
+ <input type="text" id="studentRegPassword" required minlength="6" placeholder="NAME5-PHONE10" autocomplete="new-password">
+ </div>
+
                 </div>
                 <div id="studentRegError" class="form-error hidden"></div>
                 <button type="submit" id="btnSubmitStudentReg" class="btn-primary">Enroll Student</button>
@@ -656,7 +1002,234 @@
         </div>
     </div>
 
-           <!-- Modal: Laboratory Settings & Graphics Preferences -->
+           <!-- Modal: Edit User Details (Teacher / Student) -->
+ <div id="modalEditUser" class="modal-overlay hidden">
+ <div class="modal-card">
+ <div class="modal-header">
+ <div class="modal-header-title">
+ <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+ <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+ <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+ </svg>
+ <h3 id="editUserModalTitle">Edit User Profile</h3>
+ </div>
+ <button type="button" class="btn-close-modal" data-modal="modalEditUser">&times;</button>
+ </div>
+ <form id="formEditUser" class="modal-form">
+ <input type="hidden" id="editUserUid" value="">
+ <input type="hidden" id="editUserRole" value="">
+ <div class="form-row">
+ <div class="form-group flex-1">
+ <label for="editUserIdDisplay">User ID</label>
+ <input type="text" id="editUserIdDisplay" class="input-readonly-gray" readonly>
+ </div>
+ <div class="form-group flex-1">
+ <label for="editUserPhone">WhatsApp Contact *</label>
+ <input type="tel" id="editUserPhone" required placeholder="10-Digit Mobile" pattern="[0-9]{10}">
+ </div>
+ </div>
+ <div class="form-group">
+ <label for="editUserName">Full Name *</label>
+ <input type="text" id="editUserName" required placeholder="Enter full name">
+ </div>
+ <div class="form-group">
+ <label for="editUserEmail">Email (Read-Only)</label>
+ <input type="email" id="editUserEmail" class="input-readonly-gray" readonly>
+ </div>
+ <div class="form-group hidden" id="editStudentClassGroup">
+ <label>Enrolled Class *</label>
+ <div class="custom-select-wrapper" id="editStudentClassCustomSelect">
+ <div class="custom-select-trigger" data-value="10">
+ <span>Class 10</span>
+ <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><polyline points="6 9 12 15 18 9"></polyline></svg>
+ </div>
+ <div class="custom-select-options hidden">
+ <div class="custom-option" data-value="12">Class 12</div>
+ <div class="custom-option" data-value="11">Class 11</div>
+ <div class="custom-option selected" data-value="10">Class 10</div>
+ <div class="custom-option" data-value="9">Class 9</div>
+ <div class="custom-option" data-value="8">Class 8</div>
+ <div class="custom-option" data-value="7">Class 7</div>
+ <div class="custom-option" data-value="6">Class 6</div>
+ <div class="custom-option" data-value="5">Class 5</div>
+ <div class="custom-option" data-value="4">Class 4</div>
+ <div class="custom-option" data-value="3">Class 3</div>
+ <div class="custom-option" data-value="2">Class 2</div>
+ <div class="custom-option" data-value="1">Class 1</div>
+ </div>
+ <input type="hidden" id="editStudentClassSelect" value="10">
+ </div>
+ </div>
+
+ <div class="form-group hidden" id="editTeacherClassesGroup">
+ <label>Assigned Standards (Multiple Selection) *</label>
+ <div class="checkbox-grid-compact">
+ <label class="compact-check"><input type="checkbox" name="editAssignedClass" value="1"><span>Class 1</span></label>
+ <label class="compact-check"><input type="checkbox" name="editAssignedClass" value="2"><span>Class 2</span></label>
+ <label class="compact-check"><input type="checkbox" name="editAssignedClass" value="3"><span>Class 3</span></label>
+ <label class="compact-check"><input type="checkbox" name="editAssignedClass" value="4"><span>Class 4</span></label>
+ <label class="compact-check"><input type="checkbox" name="editAssignedClass" value="5"><span>Class 5</span></label>
+ <label class="compact-check"><input type="checkbox" name="editAssignedClass" value="6"><span>Class 6</span></label>
+ <label class="compact-check"><input type="checkbox" name="editAssignedClass" value="7"><span>Class 7</span></label>
+ <label class="compact-check"><input type="checkbox" name="editAssignedClass" value="8"><span>Class 8</span></label>
+ <label class="compact-check"><input type="checkbox" name="editAssignedClass" value="9"><span>Class 9</span></label>
+ <label class="compact-check"><input type="checkbox" name="editAssignedClass" value="10"><span>Class 10</span></label>
+ <label class="compact-check"><input type="checkbox" name="editAssignedClass" value="11"><span>Class 11</span></label>
+ <label class="compact-check"><input type="checkbox" name="editAssignedClass" value="12"><span>Class 12</span></label>
+ </div>
+ </div>
+ <div id="editUserError" class="form-error hidden"></div>
+ <button type="submit" id="btnSubmitEditUser" class="btn-primary">Save Changes</button>
+ </form>
+ </div>
+ </div>
+
+ <!-- Modal: Specific Date Session Logs Table -->
+ <div id="modalSpecificDateLogs" class="modal-overlay hidden">
+ <div class="modal-card logs-specific-modal-card">
+ <div class="modal-header">
+ <div class="modal-header-title">
+ <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+ <line x1="16" y1="2" x2="16" y2="6"></line>
+ <line x1="8" y1="2" x2="8" y2="6"></line>
+ <line x1="3" y1="10" x2="21" y2="10"></line>
+ </svg>
+ <h3 id="specificModalTitle">Session Records by Date</h3>
+ </div>
+ <button type="button" class="btn-close-modal" data-modal="modalSpecificDateLogs">&times;</button>
+ </div>
+
+ <div class="logs-specific-filter-bar">
+ <label>Select Date:</label>
+ <div class="native-picker-wrap">
+ <input type="hidden" id="specificDateInput" value="">
+ <button type="button" id="btnSpecificDateTrigger" class="native-picker-trigger logs-compact-picker" data-picker="date" data-target="specificDateInput" data-placeholder="Choose Date" aria-label="Select Specific Date">
+ <span class="native-picker-text is-placeholder">Choose Date</span>
+ <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+ <line x1="16" y1="2" x2="16" y2="6"></line>
+ <line x1="8" y1="2" x2="8" y2="6"></line>
+ <line x1="3" y1="10" x2="21" y2="10"></line>
+ </svg>
+ </button>
+ </div>
+ <button type="button" id="btnShowAllStudentLogs" class="btn-secondary-outline logs-clear-btn">All Dates</button>
+ </div>
+
+
+ <div class="table-container">
+ <table class="data-table">
+ <thead>
+ <tr>
+ <th>Date</th>
+ <th>Login</th>
+ <th>Logout</th>
+ <th>Duration</th>
+ <th>Device</th>
+ <th>Status</th>
+ <th>Experiments</th>
+ </tr>
+ </thead>
+ <tbody id="specificDateLogsTableBody">
+ <tr>
+ <td colspan="7" class="text-center">Select a date to view records.</td>
+ </tr>
+ </tbody>
+ </table>
+ </div>
+ </div>
+ </div>
+
+ <!-- Modal: User Profile Actions -->
+ <div id="modalUserActions" class="modal-overlay hidden">
+ <div class="modal-card user-actions-modal-card">
+ <div class="modal-header">
+ <div class="modal-header-title">
+ <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none">
+ <circle cx="12" cy="12" r="3"></circle>
+ <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+ </svg>
+ <h3 id="userActionsModalTitle">Account Actions</h3>
+ </div>
+ <button type="button" class="btn-close-modal" data-modal="modalUserActions">&times;</button>
+ </div>
+
+ <div class="user-actions-list">
+ <button type="button" id="btnActionBlockUser" class="user-action-item action-block">
+ Block User
+ </button>
+ <button type="button" id="btnActionSuspendUser" class="user-action-item action-suspend">
+ Suspend User
+ </button>
+ <button type="button" id="btnActionResetUser" class="user-action-item action-reset">
+ Send Reset Link
+ </button>
+ <button type="button" id="btnActionDeleteUser" class="user-action-item action-delete">
+ Delete User
+ </button>
+ </div>
+ </div>
+ </div>
+
+ <!-- Modal: Suspend Account with Date & Time -->
+ <div id="modalSuspendUser" class="modal-overlay hidden">
+ <div class="modal-card">
+ <div class="modal-header">
+ <div class="modal-header-title">
+ <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <circle cx="12" cy="12" r="10"></circle>
+ <polyline points="12 6 12 12 16 14"></polyline>
+ </svg>
+ <h3 id="suspendModalTitle">Suspend Account</h3>
+ </div>
+ <button type="button" class="btn-close-modal" data-modal="modalSuspendUser">&times;</button>
+ </div>
+ <form id="formSuspendUser" class="modal-form">
+ <p class="settings-sub" style="margin-bottom: 12px;">
+ Choose the exact date and time until this account will remain suspended.
+ </p>
+ <div class="form-row">
+ <div class="form-group flex-1">
+ <label>Suspend Until Date *</label>
+ <div class="native-picker-wrap full-width">
+ <input type="hidden" id="suspendUntilDate" value="">
+ <button type="button" id="btnSuspendDateTrigger" class="native-picker-trigger" data-picker="date" data-target="suspendUntilDate" data-placeholder="Select Date" aria-label="Select Suspension Date">
+ <span class="native-picker-text is-placeholder">Select Date</span>
+ <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+ <line x1="16" y1="2" x2="16" y2="6"></line>
+ <line x1="8" y1="2" x2="8" y2="6"></line>
+ <line x1="3" y1="10" x2="21" y2="10"></line>
+ </svg>
+ </button>
+ </div>
+ </div>
+ <div class="form-group flex-1">
+ <label>Suspend Until Time *</label>
+ <div class="native-picker-wrap full-width">
+ <input type="hidden" id="suspendUntilTime" value="">
+ <button type="button" id="btnSuspendTimeTrigger" class="native-picker-trigger" data-picker="time" data-target="suspendUntilTime" data-placeholder="Select Time" aria-label="Select Suspension Time">
+ <span class="native-picker-text is-placeholder">Select Time</span>
+ <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <circle cx="12" cy="12" r="10"></circle>
+ <polyline points="12 6 12 12 16 14"></polyline>
+ </svg>
+ </button>
+ </div>
+ </div>
+ </div>
+
+ <div id="suspendUserError" class="form-error hidden"></div>
+ <button type="submit" id="btnConfirmSuspendUser" class="btn-primary">Suspend Account</button>
+ </form>
+ </div>
+ </div>
+
+ <!-- Modal: Laboratory Settings & Graphics Preferences -->
+
+
+
     <div id="modalLabSettings" class="modal-overlay hidden">
         <div class="modal-card settings-modal-card">
             <div class="modal-header">
@@ -684,17 +1257,30 @@
                     </div>
                 </div>
 
-                <!-- FPS Badge Toggle Switch -->
-                <div class="settings-toggle-row">
-                    <div class="settings-toggle-info">
-                        <span class="settings-title">FPS Counter Badge</span>
-                        <span class="settings-sub">Display real-time frame rate on lab stage</span>
-                    </div>
-                    <label class="hw-toggle-switch">
-                        <input type="checkbox" id="toggleFpsBadgeInput" checked>
-                        <span class="hw-toggle-track"></span>
-                    </label>
+                            <!-- FPS Badge Toggle Switch (Default OFF) -->
+            <div class="settings-toggle-row">
+                <div class="settings-toggle-info">
+                    <span class="settings-title">FPS Counter Badge</span>
+                    <span class="settings-sub">Display real-time frame rate on lab stage</span>
                 </div>
+                <label class="hw-toggle-switch">
+                    <input type="checkbox" id="toggleFpsBadgeInput">
+                    <span class="hw-toggle-track"></span>
+                </label>
+            </div>
+
+            <!-- Live HUD Telemetry Toggle Switch -->
+            <div class="settings-toggle-row">
+                <div class="settings-toggle-info">
+                    <span class="settings-title">Live HUD Telemetry</span>
+                    <span class="settings-sub">Show organized measurement card on top-left of canvas</span>
+                </div>
+                <label class="hw-toggle-switch">
+                    <input type="checkbox" id="toggleTelemetryInput" checked>
+                    <span class="hw-toggle-track"></span>
+                </label>
+            </div>
+
 
                 <!-- Coordinate Grid Overlay Toggle -->
                 <div class="settings-toggle-row">
@@ -728,18 +1314,147 @@
         </div>
     </div>
 
+        <!-- Shared In-App Native Alert / Confirm Popup -->
+    <div id="modalNativePopup" class="modal-overlay native-popup-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="nativePopupTitle">
+        <div class="modal-card native-popup-card" id="nativePopupCard">
+            <div class="native-popup-icon" id="nativePopupIcon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+            </div>
+            <h3 id="nativePopupTitle" class="native-popup-title">Notice</h3>
+            <p id="nativePopupMessage" class="native-popup-message"></p>
+            <div class="native-popup-actions">
+                <button type="button" id="btnNativePopupCancel" class="btn-secondary-outline hidden">Cancel</button>
+                <button type="button" id="btnNativePopupConfirm" class="btn-primary flex-1">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Shared In-App Native Calendar Date Picker -->
+    <div id="modalNativeDatePicker" class="modal-overlay native-popup-overlay hidden" role="dialog" aria-modal="true" aria-label="Select Date">
+        <div class="modal-card native-picker-modal-card">
+                       <div class="native-picker-head">
+                <button type="button" id="btnDatePrevMonth" class="native-cal-nav-btn" aria-label="Previous Month or Years">
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.2" fill="none"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                </button>
+                <div class="native-cal-title-group">
+                    <span id="nativeDateMonthLabel" class="native-cal-month-label">December</span>
+                    <button type="button" id="btnDateYearToggle" class="native-cal-year-btn" aria-label="Select Year">2026</button>
+                </div>
+                <button type="button" id="btnDateNextMonth" class="native-cal-nav-btn" aria-label="Next Month or Years">
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.2" fill="none"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </button>
+            </div>
+            <div id="nativeDateWeekdays" class="native-cal-weekdays">
+                <span>Sun</span>
+                <span>Mon</span>
+                <span>Tue</span>
+                <span>Wed</span>
+                <span>Thu</span>
+                <span>Fri</span>
+                <span>Sat</span>
+            </div>
+            <div id="nativeDateDaysGrid" class="native-cal-days-grid"></div>
+            <div id="nativeDateYearsGrid" class="native-cal-years-grid hidden"></div>
+ <div class="native-picker-footer">
+                <button type="button" id="btnDateClear" class="btn-secondary-outline">Clear</button>
+                <button type="button" id="btnDateToday" class="btn-secondary-outline">Today</button>
+                <button type="button" id="btnDateCancel" class="btn-primary flex-1">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Shared In-App Native Time Picker -->
+    <div id="modalNativeTimePicker" class="modal-overlay native-popup-overlay hidden" role="dialog" aria-modal="true" aria-label="Select Time">
+        <div class="modal-card native-picker-modal-card">
+            <div class="modal-header" style="margin-bottom: 12px;">
+                <div class="modal-header-title">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                    <h3>Select Time</h3>
+                </div>
+                <button type="button" id="btnTimeCloseX" class="btn-close-modal" aria-label="Close Time Picker">&times;</button>
+            </div>
+
+            <div class="native-time-display" id="nativeTimePreview">12:00 PM</div>
+
+            <div class="native-time-controls-grid">
+                <div class="native-time-col">
+                    <span class="native-time-col-label">Hour</span>
+                    <div class="native-time-stepper">
+                        <button type="button" id="btnTimeHourUp" class="native-time-step-btn" aria-label="Increase Hour">+</button>
+                        <div id="nativeTimeHourVal" class="native-time-val">12</div>
+                        <button type="button" id="btnTimeHourDown" class="native-time-step-btn" aria-label="Decrease Hour">−</button>
+                    </div>
+                </div>
+                <div class="native-time-sep">:</div>
+                <div class="native-time-col">
+                    <span class="native-time-col-label">Minute</span>
+                    <div class="native-time-stepper">
+                        <button type="button" id="btnTimeMinUp" class="native-time-step-btn" aria-label="Increase Minute">+</button>
+                        <div id="nativeTimeMinVal" class="native-time-val">00</div>
+                        <button type="button" id="btnTimeMinDown" class="native-time-step-btn" aria-label="Decrease Minute">−</button>
+                    </div>
+                </div>
+                <div class="native-time-col">
+                    <span class="native-time-col-label">Period</span>
+                    <div class="native-ampm-toggle">
+                        <button type="button" id="btnTimeAM" class="native-ampm-btn active">AM</button>
+                        <button type="button" id="btnTimePM" class="native-ampm-btn">PM</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="native-picker-footer" style="margin-top: 16px;">
+                <button type="button" id="btnTimeCancel" class="btn-secondary-outline">Cancel</button>
+                <button type="button" id="btnTimeDone" class="btn-primary flex-1">Done</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Practical Dynamic Micro-Loader Overlay -->
     <div id="practicalLoadingOverlay" class="loading-overlay hidden">  <div class="loader-spinner"></div>
         <span class="loader-text">INITIALIZING DIGILAB PRACTICAL...</span>
     </div>
 
-    <!-- Global Loading Overlay -->
-    <div id="appLoadingOverlay" class="loading-overlay">
-        <div class="loader-spinner"></div>
-        <span class="loader-text">Initializing DIGILAB Engine..</span>
-    </div>
 
-    <!-- Application Module Entry -->
-    <script type="module" src="./core/app.js"></script>
+    <!-- Global Loading Overlay -->
+ <div id="appLoadingOverlay" class="loading-overlay">
+ <div class="loader-spinner"></div>
+ <span class="loader-text">Initializing DIGILAB Engine..</span>
+ </div>
+
+ <!-- Full-Screen Offline / No Internet Blocker Overlay -->
+ <div id="offlineBlockerOverlay" class="offline-blocker-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="offlineBlockerTitle">
+ <div class="offline-card">
+ <div class="offline-icon-wrap" aria-hidden="true">
+ <svg viewBox="0 0 24 24" width="32" height="32" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <line x1="1" y1="1" x2="23" y2="23"></line>
+ <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+ <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+ <path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path>
+ <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+ <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+ <line x1="12" y1="20" x2="12.01" y2="20"></line>
+ </svg>
+ </div>
+ <h2 id="offlineBlockerTitle" class="offline-title">Internet Connection Required</h2>
+ <p class="offline-desc">
+ DIGILAB requires an active internet connection to verify your session and sync laboratory records. Please connect to Wi-Fi or mobile data to continue.
+ </p>
+ <p id="offlineStatusText" class="offline-hint hidden"></p>
+ <div class="offline-actions">
+ <button type="button" id="btnRetryNetwork" class="btn-primary flex-1">Retry Connection</button>
+ <button type="button" id="btnCloseOfflineApp" class="btn-secondary-outline">Close App</button>
+ </div>
+ </div>
+ </div>
+
+ <!-- Application Module Entry -->
+ <script type="module" src="./core/app.js"></script>
+
+
 </body>
 </html>
