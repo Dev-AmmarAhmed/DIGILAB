@@ -22,26 +22,32 @@ export class DigiLabEngine {
         this.frameCount = 0;
         this.lastFpsUpdate = performance.now();
 
-        this.width = 0;
+                this.width = 0;
         this.height = 0;
-        this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.graphicsQuality = 'high';
+        this.maxDpr = 2.0;
+        this.showGrid = true;
+        this.dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr);
 
         // 2D Camera Matrix State
         this.zoom = 1.0;
         this.panX = 0;
         this.panY = 0;
 
-        // 3D Spherical Orbit Camera State
+              // 3D Spherical Orbit Camera State
         this.THREE = null;
         this.scene3D = null;
         this.camera3D = null;
         this.renderer3D = null;
         this.grid3D = null;
         this.raycaster3D = null;
+        this.defaultOrbitRadius = 8.8;
+        this.defaultOrbitTarget = { x: 0, y: 1.6, z: 0 };
         this.orbitTheta = 0.0;
-        this.orbitPhi = 1.18;
-        this.orbitRadius = 7.5;
-        this.orbitTarget = { x: 0, y: 0.6, z: 0 };
+        this.orbitPhi = 1.24;
+        this.orbitRadius = this.defaultOrbitRadius;
+        this.orbitTarget = { ...this.defaultOrbitTarget };
+        this.runtimeErrorLogged = false;
 
         // Callbacks for external UI synchronization
         this.onZoomChange = null;
@@ -75,6 +81,86 @@ export class DigiLabEngine {
     }
 
 
+      // ========================================================
+    // GRAPHICS QUALITY & DISPLAY PREFERENCES
+    // ========================================================
+
+      setGraphicsQuality(level = 'high') {
+        const normalized = ['low', 'medium', 'high'].includes(level) ? level : 'high';
+        this.graphicsQuality = normalized;
+
+        if (normalized === 'low') {
+            this.maxDpr = 1.0;
+        } else if (normalized === 'medium') {
+            this.maxDpr = 1.5;
+        } else {
+            this.maxDpr = 2.0;
+        }
+
+        if (this.renderer3D && this.THREE) {
+            const shadowsEnabled = normalized !== 'low';
+            this.renderer3D.shadowMap.enabled = shadowsEnabled;
+            this.renderer3D.shadowMap.type =
+                normalized === 'high' ? this.THREE.PCFSoftShadowMap : this.THREE.PCFShadowMap;
+            this.renderer3D.toneMapping =
+                normalized === 'low' ? this.THREE.NoToneMapping : this.THREE.ACESFilmicToneMapping;
+            this.renderer3D.toneMappingExposure =
+                normalized === 'low' ? 1.0 : (normalized === 'medium' ? 1.18 : 1.28);
+            this.renderer3D.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxDpr));
+        }
+
+        this.resize();
+    }
+
+    sync3DTheme() {
+        if (!this.scene3D || !this.THREE) return;
+        const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+
+        if (this.grid3D) {
+            this.scene3D.remove(this.grid3D);
+            this.grid3D.geometry?.dispose();
+            this.grid3D.material?.dispose();
+
+            const primaryGridColor = isDark ? 0x38bdf8 : 0x0284c7;
+            const secondaryGridColor = isDark ? 0x1e293b : 0xcbd5e1;
+            this.grid3D = new this.THREE.GridHelper(12, 24, primaryGridColor, secondaryGridColor);
+            this.grid3D.material.opacity = isDark ? 0.24 : 0.32;
+            this.grid3D.material.transparent = true;
+            this.grid3D.visible = this.showGrid;
+            this.scene3D.add(this.grid3D);
+        }
+
+        if (this.hemiLight3D) {
+            this.hemiLight3D.groundColor.setHex(isDark ? 0x1e293b : 0xcbd5e1);
+            this.hemiLight3D.intensity = isDark ? 1.35 : 1.55;
+        }
+        if (this.keyLight3D) {
+            this.keyLight3D.intensity = isDark ? 2.1 : 1.85;
+        }
+        if (this.fillLight3D) {
+            this.fillLight3D.intensity = isDark ? 1.15 : 0.95;
+        }
+        if (this.rimLight3D) {
+            this.rimLight3D.color.setHex(isDark ? 0x38bdf8 : 0x7dd3fc);
+            this.rimLight3D.intensity = isDark ? 0.85 : 0.55;
+        }
+
+        if (this.isRunning) {
+            this.render(0);
+        }
+    }
+
+
+    setGridVisible(visible) {
+        this.showGrid = Boolean(visible);
+        if (this.grid3D) {
+            this.grid3D.visible = this.showGrid;
+        }
+        if (this.isRunning) {
+            this.render(0);
+        }
+    }
+
     // ========================================================
     // COORDINATE PROJECTION & CAMERA TRANSFORMS
     // ========================================================
@@ -93,10 +179,10 @@ export class DigiLabEngine {
         };
     }
 
-    setZoom(scaleFactor, notify = false) {
+      setZoom(scaleFactor, notify = false) {
         this.zoom = Math.max(0.5, Math.min(2.0, scaleFactor));
         if (this.renderMode === '3d') {
-            this.orbitRadius = 7.5 / this.zoom;
+            this.orbitRadius = this.defaultOrbitRadius / this.zoom;
             this.updateCamera3DPosition();
         }
         if (notify && this.onZoomChange) {
@@ -104,6 +190,64 @@ export class DigiLabEngine {
         }
         if (this.onViewTransform) this.onViewTransform();
     }
+
+        fitCameraToRig() {
+        if (!this.THREE || !this.scene3D || !this.camera3D) return;
+
+        const box = new this.THREE.Box3();
+        let hasMesh = false;
+
+        this.scene3D.traverse((obj) => {
+            if (obj === this.grid3D) return;
+            if (obj.isMesh && obj.visible) {
+                box.expandByObject(obj);
+                hasMesh = true;
+            }
+        });
+
+        if (!hasMesh || box.isEmpty()) return;
+
+        const center = new this.THREE.Vector3();
+        const size = new this.THREE.Vector3();
+        box.getCenter(center);
+        box.getSize(size);
+
+        const maxDim = Math.max(size.x, size.y, size.z, 1.0);
+        const fovRad = (this.camera3D.fov * Math.PI) / 180;
+        const aspect = Math.max(0.5, this.camera3D.aspect || 1);
+
+        let fitDist = (maxDim / 2) / Math.tan(fovRad / 2);
+        if (aspect < 1) {
+            fitDist = Math.max(fitDist, (size.x / 2) / (Math.tan(fovRad / 2) * aspect));
+        }
+        fitDist *= 1.38;
+
+        this.defaultOrbitTarget = { x: center.x, y: center.y, z: center.z };
+        this.defaultOrbitRadius = Math.max(3.5, Math.min(20, fitDist));
+
+        this.orbitTarget = { ...this.defaultOrbitTarget };
+        this.orbitRadius = this.defaultOrbitRadius / this.zoom;
+        this.updateCamera3DPosition();
+    }
+
+    resetView() {
+        this.zoom = 1.0;
+        this.panX = 0;
+        this.panY = 0;
+        this.orbitTheta = 0.0;
+        this.orbitPhi = 1.24;
+        this.orbitRadius = this.defaultOrbitRadius;
+        this.orbitTarget = { ...this.defaultOrbitTarget };
+        if (this.renderMode === '3d') {
+            this.updateCamera3DPosition();
+        }
+        if (this.onZoomChange) {
+            this.onZoomChange(100);
+        }
+        if (this.onViewTransform) this.onViewTransform();
+    }
+
+
 
     resetView() {
         this.zoom = 1.0;
@@ -264,45 +408,56 @@ export class DigiLabEngine {
         this.camera3D = new THREE.PerspectiveCamera(42, aspect, 0.1, 100);
         this.updateCamera3DPosition();
 
+                    const shadowsEnabled = this.graphicsQuality !== 'low';
+        const shadowRes = this.graphicsQuality === 'high' ? 2048 : 1024;
+        const isLow = this.graphicsQuality === 'low';
+        const isHigh = this.graphicsQuality === 'high';
+
         this.renderer3D = new THREE.WebGLRenderer({
-            antialias: true,
+            antialias: !isLow,
             alpha: true,
-            powerPreference: 'high-performance'
+            powerPreference: isLow ? 'low-power' : 'high-performance'
         });
         this.renderer3D.setPixelRatio(this.dpr);
         this.renderer3D.setSize(this.width, this.height);
-        this.renderer3D.shadowMap.enabled = true;
-        this.renderer3D.shadowMap.type = THREE.PCFSoftShadowMap;
-        this.renderer3D.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer3D.toneMappingExposure = 1.15;
+        this.renderer3D.shadowMap.enabled = shadowsEnabled;
+        this.renderer3D.shadowMap.type = isHigh ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+        this.renderer3D.toneMapping = isLow ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+        this.renderer3D.toneMappingExposure = isLow ? 1.0 : (isHigh ? 1.28 : 1.18);
 
         this.container3D.innerHTML = '';
         this.container3D.appendChild(this.renderer3D.domElement);
         this.container3D.classList.remove('hidden');
 
-        // Studio 3-Point Lighting
+        // Calibrated 4-Point Studio Lighting (Light & Dark Theme Balanced)
         const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-        const hemiLight = new THREE.HemisphereLight(0xffffff, isDark ? 0x0f172a : 0xcbd5e1, 1.1);
-        hemiLight.position.set(0, 10, 0);
-        this.scene3D.add(hemiLight);
+        this.hemiLight3D = new THREE.HemisphereLight(0xffffff, isDark ? 0x1e293b : 0xcbd5e1, isDark ? 1.35 : 1.55);
+        this.hemiLight3D.position.set(0, 10, 0);
+        this.scene3D.add(this.hemiLight3D);
 
-        const keyLight = new THREE.DirectionalLight(0xffffff, 1.6);
-        keyLight.position.set(4, 8, 6);
-        keyLight.castShadow = true;
-        keyLight.shadow.mapSize.width = 1024;
-        keyLight.shadow.mapSize.height = 1024;
-        this.scene3D.add(keyLight);
+        this.keyLight3D = new THREE.DirectionalLight(0xfffaf0, isDark ? 2.1 : 1.85);
+        this.keyLight3D.position.set(4, 8, 6);
+        this.keyLight3D.castShadow = shadowsEnabled;
+        this.keyLight3D.shadow.mapSize.width = shadowRes;
+        this.keyLight3D.shadow.mapSize.height = shadowRes;
+        this.scene3D.add(this.keyLight3D);
 
-        const rimLight = new THREE.DirectionalLight(0x00f0ff, 0.65);
-        rimLight.position.set(-5, 4, -5);
-        this.scene3D.add(rimLight);
+        // Warm front fill prevents brass bob & steel rod from turning dark without an HDR envMap
+        this.fillLight3D = new THREE.DirectionalLight(0xfff3db, isDark ? 1.15 : 0.95);
+        this.fillLight3D.position.set(-4, 3, 7);
+        this.scene3D.add(this.fillLight3D);
+
+        this.rimLight3D = new THREE.DirectionalLight(isDark ? 0x38bdf8 : 0x7dd3fc, isDark ? 0.85 : 0.55);
+        this.rimLight3D.position.set(-5, 4, -5);
+        this.scene3D.add(this.rimLight3D);
 
         // Unified Single 3D Coordinate Floor Grid
-        const primaryGridColor = isDark ? 0x00f0ff : 0x0288d1;
+        const primaryGridColor = isDark ? 0x38bdf8 : 0x0284c7;
         const secondaryGridColor = isDark ? 0x1e293b : 0xcbd5e1;
         this.grid3D = new THREE.GridHelper(12, 24, primaryGridColor, secondaryGridColor);
-        this.grid3D.material.opacity = isDark ? 0.22 : 0.35;
+        this.grid3D.material.opacity = isDark ? 0.24 : 0.32;
         this.grid3D.material.transparent = true;
+        this.grid3D.visible = this.showGrid;
         this.scene3D.add(this.grid3D);
 
         this.raycaster3D = new THREE.Raycaster();
@@ -476,14 +631,25 @@ export class DigiLabEngine {
         };
     }
 
-    dispose3DEnvironment() {
+       dispose3DEnvironment() {
+        if (this.scene3D) {
+            this.scene3D.traverse((obj) => {
+                if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+                    obj.geometry.dispose();
+                }
+                if (obj.material) {
+                    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                    mats.forEach((m) => {
+                        if (m && typeof m.dispose === 'function') m.dispose();
+                    });
+                }
+            });
+            this.scene3D.clear();
+            this.scene3D = null;
+        }
         if (this.renderer3D) {
             this.renderer3D.dispose();
             this.renderer3D = null;
-        }
-        if (this.scene3D) {
-            this.scene3D.clear();
-            this.scene3D = null;
         }
         this.camera3D = null;
         this.grid3D = null;
@@ -494,6 +660,7 @@ export class DigiLabEngine {
         }
     }
 
+
     // ========================================================
     // LIFECYCLE, RESIZE & HYBRID RENDER LOOP
     // ========================================================
@@ -502,9 +669,9 @@ export class DigiLabEngine {
         const parent = this.canvas.parentElement;
         if (!parent) return;
 
-        const nextW = parent.clientWidth;
+                  const nextW = parent.clientWidth;
         const nextH = parent.clientHeight;
-        const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+        const nextDpr = Math.min(window.devicePixelRatio || 1, this.maxDpr);
 
         if (nextW === 0 || nextH === 0) return;
 
@@ -540,9 +707,12 @@ export class DigiLabEngine {
     }
 
 
-    async mountExperiment(experimentInstance) {
+        async mountExperiment(experimentInstance) {
         this.unmountExperiment();
         this.activeExperiment = experimentInstance;
+        this.runtimeErrorLogged = false;
+        this.defaultOrbitTarget = { x: 0, y: 1.6, z: 0 };
+        this.defaultOrbitRadius = 8.8;
         this.resetView();
 
         const requestedMode = experimentInstance.renderMode || experimentInstance.metadata?.mode || '2d';
@@ -554,20 +724,29 @@ export class DigiLabEngine {
             await this.setup3DEnvironment();
             if (this.activeExperiment && this.activeExperiment.init3D) {
                 this.activeExperiment.init3D(this.THREE, this.scene3D, this.camera3D, this.lab3D);
+                if (this.activeExperiment.autoFrame !== false) {
+                    this.fitCameraToRig();
+                }
             }
         } else {
             this.dispose3DEnvironment();
         }
     }
 
+
     unmountExperiment() {
         if (this.activeExperiment) {
-            if (this.activeExperiment.destroy) this.activeExperiment.destroy();
+            if (this.activeExperiment.destroy) {
+                this.activeExperiment.destroy();
+            } else if (this.activeExperiment.dispose) {
+                this.activeExperiment.dispose();
+            }
             this.activeExperiment = null;
         }
         this.dispose3DEnvironment();
         this.renderMode = '2d';
     }
+
 
     start() {
         if (this.isRunning) return;
@@ -605,72 +784,80 @@ export class DigiLabEngine {
         this.animationFrameId = requestAnimationFrame(this.loop);
     }
 
-            render(delta) {
+                render(delta) {
         const w = this.width;
         const h = this.height;
         if (w === 0 || h === 0) return;
 
-              
         // 1. Clear 2D Overlay / Stage Canvas
         this.ctx.clearRect(0, 0, w, h);
 
-        if (this.renderMode === '3d') {
-            // 3D Mode: WebGL renders 3D apparatus + single 3D floor grid; 2D canvas renders crisp HUD overlay
-            if (this.activeExperiment) {
-                if (this.activeExperiment.update) {
-                    this.activeExperiment.update(delta);
-                    if (this.activeExperiment.needsUISync) {
-                        this.activeExperiment.needsUISync = false;
-                        if (this.onExperimentSync) this.onExperimentSync();
+        try {
+            if (this.renderMode === '3d') {
+                // 3D Mode: WebGL renders 3D apparatus + single 3D floor grid; 2D canvas renders crisp HUD overlay
+                if (this.activeExperiment) {
+                    if (this.activeExperiment.update) {
+                        this.activeExperiment.update(delta);
+                        if (this.activeExperiment.needsUISync) {
+                            this.activeExperiment.needsUISync = false;
+                            if (this.onExperimentSync) this.onExperimentSync();
+                        }
+                    }
+                    if (this.activeExperiment.update3D) {
+                        this.activeExperiment.update3D(delta, this.THREE, this.scene3D);
                     }
                 }
-                if (this.activeExperiment.update3D) {
-                    this.activeExperiment.update3D(delta, this.THREE, this.scene3D);
+
+                if (this.renderer3D && this.scene3D && this.camera3D) {
+                    this.renderer3D.render(this.scene3D, this.camera3D);
                 }
-            }
 
-            if (this.renderer3D && this.scene3D && this.camera3D) {
-                this.renderer3D.render(this.scene3D, this.camera3D);
-            }
+                if (this.activeExperiment && this.activeExperiment.drawOverlay) {
+                    this.activeExperiment.drawOverlay(this.ctx, w, h);
+                }
+            } else {
+                // 2D Mode: Single Unified Coordinate Grid + Camera-Transformed Apparatus
+                this.drawUnifiedGrid(w, h);
 
-            if (this.activeExperiment && this.activeExperiment.drawOverlay) {
-                this.activeExperiment.drawOverlay(this.ctx, w, h);
-            }
-        } else {
-            // 2D Mode: Single Unified Coordinate Grid + Camera-Transformed Apparatus
-            this.drawUnifiedGrid(w, h);
+                this.ctx.save();
+                this.ctx.translate(w / 2 + this.panX, h / 2 + this.panY);
+                this.ctx.scale(this.zoom, this.zoom);
+                this.ctx.translate(-w / 2, -h / 2);
 
-            this.ctx.save();
-            this.ctx.translate(w / 2 + this.panX, h / 2 + this.panY);
-            this.ctx.scale(this.zoom, this.zoom);
-            this.ctx.translate(-w / 2, -h / 2);
-
-            if (this.activeExperiment) {
-                if (this.activeExperiment.update) {
-                    this.activeExperiment.update(delta);
-                    if (this.activeExperiment.needsUISync) {
-                        this.activeExperiment.needsUISync = false;
-                        if (this.onExperimentSync) this.onExperimentSync();
+                if (this.activeExperiment) {
+                    if (this.activeExperiment.update) {
+                        this.activeExperiment.update(delta);
+                        if (this.activeExperiment.needsUISync) {
+                            this.activeExperiment.needsUISync = false;
+                            if (this.onExperimentSync) this.onExperimentSync();
+                        }
+                    }
+                    if (this.activeExperiment.draw) {
+                        this.activeExperiment.draw(this.ctx, w, h);
                     }
                 }
-                if (this.activeExperiment.draw) {
-                    this.activeExperiment.draw(this.ctx, w, h);
+
+                this.ctx.restore();
+            }
+
+            // Screen-Space Pinned HUD (Never moves or scales with 2-finger pan/zoom)
+            if (this.activeExperiment) {
+                const hudScale = Math.min(w / 700, h / 520, 1.0);
+                if (this.activeExperiment.drawHUD) {
+                    this.activeExperiment.drawHUD(this.ctx, w, h, hudScale);
+                } else if (this.activeExperiment.drawTelemetryHUD) {
+                    this.activeExperiment.drawTelemetryHUD(this.ctx, w, h, hudScale);
                 }
             }
-
-            this.ctx.restore();
-        }
-
-        // Screen-Space Pinned HUD (Never moves or scales with 2-finger pan/zoom)
-        if (this.activeExperiment) {
-            const hudScale = Math.min(w / 700, h / 520, 1.0);
-            if (this.activeExperiment.drawHUD) {
-                this.activeExperiment.drawHUD(this.ctx, w, h, hudScale);
-            } else if (this.activeExperiment.drawTelemetryHUD) {
-                this.activeExperiment.drawTelemetryHUD(this.ctx, w, h, hudScale);
+        } catch (err) {
+            if (!this.runtimeErrorLogged) {
+                this.runtimeErrorLogged = true;
+                console.error("DIGILAB Experiment Runtime Error:", err);
             }
+            this.stop();
         }
     }
+
 
     drawUnifiedGrid(w, h) {
         const isDark = document.documentElement.getAttribute('data-theme') !== 'light';

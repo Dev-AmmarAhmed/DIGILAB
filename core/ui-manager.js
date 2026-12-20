@@ -2,8 +2,11 @@
  * DIGILAB Universal Hardware Controls & Interactive Drag-Sheet Manager
  * Supports 3-snap portrait drag resizing (Expanded / Split / Minimized),
  * landscape drawer collapsing, tactile 3D push-pull buttons, fine-step sliders,
- * segmented mode selectors, live telemetry readouts, and responsive tables.
+ * segmented mode selectors, live telemetry readouts, responsive tables,
+ * and direct core/controls-catalog.js rendering.
  */
+
+import { buildClassControls, getExperimentControls } from './controls-catalog.js';
 
 export class DigiLabUIManager {
     constructor(dockContainer, language = 'en') {
@@ -40,7 +43,7 @@ export class DigiLabUIManager {
             this.dockElement.classList.add('is-dragging');
         };
 
-                       const onDragMove = (clientY) => {
+        const onDragMove = (clientY) => {
             if (!isDragging) return;
             const stageContainer = document.getElementById('simStageContainer');
             const totalH = stageContainer ? stageContainer.clientHeight : (window.innerHeight - 108);
@@ -77,7 +80,6 @@ export class DigiLabUIManager {
             }
         };
 
-
         if (this.dragZone) {
             this.dragZone.addEventListener('touchstart', (e) => {
                 if (e.touches.length === 1) {
@@ -104,7 +106,7 @@ export class DigiLabUIManager {
             window.addEventListener('mouseup', onDragEnd);
         }
 
-                     if (this.toggleBtn) {
+        if (this.toggleBtn) {
             this.toggleBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const isLandscape = window.innerWidth > window.innerHeight;
@@ -151,9 +153,6 @@ export class DigiLabUIManager {
         }
     }
 
-
-
-
     // ========================================================
     // LANGUAGE & DYNAMIC CONTROLS RENDERER
     // ========================================================
@@ -168,17 +167,15 @@ export class DigiLabUIManager {
         }
     }
 
-    render(experimentInstance) {
-        this.currentExperiment = experimentInstance;
+    renderControlsList(controls) {
+        if (!this.container) return;
         this.container.innerHTML = '';
         this.controlElements.clear();
 
-        if (!experimentInstance || !experimentInstance.getControls) {
+        if (!Array.isArray(controls) || controls.length === 0) {
             this.container.innerHTML = `<p class="ctrl-label" style="text-align:center;">No controls configured for this lab.</p>`;
             return;
         }
-
-        const controls = experimentInstance.getControls(this.lang);
 
         controls.forEach(ctrl => {
             if (ctrl.type === 'toggle' || ctrl.type === 'switch') {
@@ -189,12 +186,45 @@ export class DigiLabUIManager {
                 this.renderSlider(ctrl);
             } else if (ctrl.type === 'segmented' || ctrl.type === 'select') {
                 this.renderSegmentedSelector(ctrl);
-            } else if (ctrl.type === 'readout' || ctrl.type === 'telemetry') {
+                       } else if (ctrl.type === 'readout' || ctrl.type === 'telemetry') {
                 this.renderLiveReadout(ctrl);
             } else if (ctrl.type === 'table') {
                 this.renderObservationTable(ctrl);
+            } else if (ctrl.type === 'custom') {
+                this.renderCustomBlock(ctrl);
             }
         });
+    }
+
+
+    renderCatalogForClass(standard, options = {}) {
+        const controls = buildClassControls(standard, {
+            lang: this.lang,
+            ...options
+        });
+        this.renderControlsList(controls);
+    }
+
+    renderExperimentCatalog(standard, experimentKey, options = {}) {
+        const controls = getExperimentControls(standard, experimentKey, {
+            lang: this.lang,
+            ...options
+        });
+        this.renderControlsList(controls);
+    }
+
+    render(experimentInstance) {
+        this.currentExperiment = experimentInstance;
+
+        if (!this.container) return;
+
+        if (!experimentInstance || !experimentInstance.getControls) {
+            this.container.innerHTML = `<p class="ctrl-label" style="text-align:center;">No controls configured for this lab.</p>`;
+            return;
+        }
+
+        const controls = experimentInstance.getControls(this.lang);
+        this.renderControlsList(controls);
     }
 
     getSwitchText(ctrl, isOn) {
@@ -210,11 +240,12 @@ export class DigiLabUIManager {
         group.className = 'ctrl-group';
 
         const isUr = this.lang === 'ur';
+        const labelText = isUr ? (ctrl.labelUrdu || ctrl.label) : ctrl.label;
         const initialVal = ctrl.value !== undefined ? Boolean(ctrl.value) : Boolean(ctrl.defaultValue);
 
         group.innerHTML = `
             <div class="ctrl-header">
-                <span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${ctrl.label}</span>
+                <span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${labelText}</span>
             </div>
             <button type="button" class="ctrl-switch-btn ${initialVal ? 'state-on' : 'state-off'}" id="btn_${ctrl.id}">
                 <span class="${isUr ? 'is-urdu' : ''}" id="txt_${ctrl.id}">${this.getSwitchText(ctrl, initialVal)}</span>
@@ -253,10 +284,11 @@ export class DigiLabUIManager {
         group.className = 'ctrl-group';
 
         const isUr = this.lang === 'ur';
-        const btnLabel = ctrl.buttonText || ctrl.label;
+        const labelText = isUr ? (ctrl.labelUrdu || ctrl.label) : ctrl.label;
+        const btnLabel = ctrl.buttonText || labelText;
 
         group.innerHTML = `
-            ${ctrl.buttonText ? `<div class="ctrl-header"><span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${ctrl.label}</span></div>` : ''}
+            ${ctrl.buttonText ? `<div class="ctrl-header"><span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${labelText}</span></div>` : ''}
             <button type="button" class="ctrl-action-btn" id="act_${ctrl.id}">
                 <span class="${isUr ? 'is-urdu' : ''}">${btnLabel}</span>
             </button>
@@ -278,6 +310,7 @@ export class DigiLabUIManager {
         group.className = 'ctrl-group';
 
         const isUr = this.lang === 'ur';
+        const labelText = isUr ? (ctrl.labelUrdu || ctrl.label) : ctrl.label;
         const initVal = ctrl.value !== undefined ? ctrl.value : (ctrl.defaultValue !== undefined ? ctrl.defaultValue : ctrl.min);
         const stepVal = parseFloat(ctrl.step) || 1;
         const decimals = (stepVal.toString().split('.')[1] || '').length;
@@ -286,16 +319,16 @@ export class DigiLabUIManager {
 
         group.innerHTML = `
             <div class="ctrl-header">
-                <span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${ctrl.label}</span>
+                <span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${labelText}</span>
                 <span class="ctrl-value" id="val_${ctrl.id}">${formatVal(initVal)}${ctrl.unit || ''}</span>
             </div>
             <div class="ctrl-slider-row">
                 <button type="button" class="btn-ctrl-step" id="dec_${ctrl.id}" aria-label="Decrease">−</button>
-                <input type="range" class="ctrl-range" 
-                       id="input_${ctrl.id}" 
-                       min="${ctrl.min}" 
-                       max="${ctrl.max}" 
-                       step="${stepVal}" 
+                <input type="range" class="ctrl-range"
+                       id="input_${ctrl.id}"
+                       min="${ctrl.min}"
+                       max="${ctrl.max}"
+                       step="${stepVal}"
                        value="${initVal}">
                 <button type="button" class="btn-ctrl-step" id="inc_${ctrl.id}" aria-label="Increase">+</button>
             </div>
@@ -343,17 +376,19 @@ export class DigiLabUIManager {
         group.className = 'ctrl-group';
 
         const isUr = this.lang === 'ur';
+        const labelText = isUr ? (ctrl.labelUrdu || ctrl.label) : ctrl.label;
         const options = ctrl.options || [];
         const currentVal = ctrl.value !== undefined ? ctrl.value : (options[0]?.value ?? '');
 
         const buttonsHtml = options.map(opt => {
-            const isActive = opt.value === currentVal;
-            return `<button type="button" class="ctrl-seg-btn ${isActive ? 'active' : ''} ${isUr ? 'is-urdu' : ''}" data-val="${opt.value}">${opt.label}</button>`;
+            const isActive = String(opt.value) === String(currentVal);
+            const optLabel = isUr ? (opt.labelUrdu || opt.label) : opt.label;
+            return `<button type="button" class="ctrl-seg-btn ${isActive ? 'active' : ''} ${isUr ? 'is-urdu' : ''}" data-val="${opt.value}">${optLabel}</button>`;
         }).join('');
 
         group.innerHTML = `
             <div class="ctrl-header">
-                <span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${ctrl.label}</span>
+                <span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${labelText}</span>
             </div>
             <div class="ctrl-segmented" id="seg_${ctrl.id}">
                 ${buttonsHtml}
@@ -380,33 +415,63 @@ export class DigiLabUIManager {
         group.className = 'ctrl-group';
 
         const isUr = this.lang === 'ur';
-        const items = typeof ctrl.getItems === 'function' ? ctrl.getItems() : (ctrl.items || []);
+        const labelText = isUr ? (ctrl.labelUrdu || ctrl.label) : ctrl.label;
+        const items = typeof ctrl.getItems === 'function' ? ctrl.getItems() : (ctrl.items || null);
 
-        const cellsHtml = items.map(it => `
-            <div class="ctrl-readout-cell">
-                <span class="ctrl-readout-key ${isUr ? 'is-urdu' : ''}">${it.label}</span>
-                <span class="ctrl-readout-val">${it.value}</span>
-            </div>
-        `).join('');
+        if (Array.isArray(items) && items.length > 0) {
+            const cellsHtml = items.map(it => `
+                <div class="ctrl-readout-cell">
+                    <span class="ctrl-readout-key ${isUr ? 'is-urdu' : ''}">${it.label}</span>
+                    <span class="ctrl-readout-val">${it.value}</span>
+                </div>
+            `).join('');
 
-        group.innerHTML = `
-            ${ctrl.label ? `<div class="ctrl-header"><span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${ctrl.label}</span></div>` : ''}
-            <div class="ctrl-readout-grid" id="readout_${ctrl.id}">
-                ${cellsHtml}
-            </div>
-        `;
+            group.innerHTML = `
+                ${labelText ? `<div class="ctrl-header"><span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${labelText}</span></div>` : ''}
+                <div class="ctrl-readout-grid" id="readout_${ctrl.id}">
+                    ${cellsHtml}
+                </div>
+            `;
 
-        this.controlElements.set(ctrl.id, {
-            type: 'readout',
-            grid: group.querySelector(`#readout_${ctrl.id}`),
-            ctrl
-        });
+            this.controlElements.set(ctrl.id, {
+                type: 'readout',
+                mode: 'grid',
+                grid: group.querySelector(`#readout_${ctrl.id}`),
+                ctrl
+            });
+        } else {
+            const valText = ctrl.value !== undefined ? ctrl.value : '--';
+            group.innerHTML = `
+                <div class="ctrl-readout-cell">
+                    <span class="ctrl-readout-key ${isUr ? 'is-urdu' : ''}">${labelText || ''}</span>
+                    <span class="ctrl-readout-val" id="readout_val_${ctrl.id}">${valText}</span>
+                </div>
+            `;
+
+            this.controlElements.set(ctrl.id, {
+                type: 'readout',
+                mode: 'single',
+                valEl: group.querySelector(`#readout_val_${ctrl.id}`),
+                ctrl
+            });
+        }
+
         this.container.appendChild(group);
     }
 
-    updateReadout(readoutId) {
+    updateReadout(readoutId, latestCtrl = null) {
         const item = this.controlElements.get(readoutId);
-        if (!item || !item.grid || typeof item.ctrl.getItems !== 'function') return;
+        if (!item) return;
+
+        if (item.mode === 'single' && item.valEl) {
+            const nextVal = latestCtrl?.value !== undefined ? latestCtrl.value : item.ctrl.value;
+            if (nextVal !== undefined) {
+                item.valEl.textContent = nextVal;
+            }
+            return;
+        }
+
+        if (!item.grid || typeof item.ctrl.getItems !== 'function') return;
 
         const isUr = this.lang === 'ur';
         const items = item.ctrl.getItems();
@@ -423,11 +488,12 @@ export class DigiLabUIManager {
         group.className = 'ctrl-group';
 
         const isUr = this.lang === 'ur';
+        const labelText = isUr ? (ctrl.labelUrdu || ctrl.label) : ctrl.label;
         const theadCols = ctrl.headers.map(h => `<th class="${isUr ? 'is-urdu' : ''}">${h}</th>`).join('');
 
         group.innerHTML = `
             <div class="ctrl-header">
-                <span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${ctrl.label || (isUr ? 'مشاہداتی جدول' : 'Live Readings')}</span>
+                <span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${labelText || (isUr ? 'مشاہداتی جدول' : 'Live Readings')}</span>
             </div>
             <div class="ctrl-table-box">
                 <table class="ctrl-mini-table">
@@ -474,15 +540,57 @@ export class DigiLabUIManager {
         }
     }
 
+       renderCustomBlock(ctrl) {
+        const group = document.createElement('div');
+        group.className = 'ctrl-group ctrl-custom-group';
+
+        const isUr = this.lang === 'ur';
+        const labelText = isUr ? (ctrl.labelUrdu || ctrl.label) : ctrl.label;
+        if (labelText) {
+            const header = document.createElement('div');
+            header.className = 'ctrl-header';
+            header.innerHTML = `<span class="ctrl-label ${isUr ? 'is-urdu' : ''}">${labelText}</span>`;
+            group.appendChild(header);
+        }
+
+        const host = document.createElement('div');
+        host.className = 'ctrl-custom-host';
+        host.id = `custom_${ctrl.id}`;
+        group.appendChild(host);
+
+        this.container.appendChild(group);
+
+        if (typeof ctrl.render === 'function') {
+            try {
+                ctrl.render(host, this.lang);
+            } catch (err) {
+                console.error(`Custom control render failed (${ctrl.id}):`, err);
+            }
+        }
+
+        this.controlElements.set(ctrl.id, {
+            type: 'custom',
+            host,
+            ctrl
+        });
+    }
+
     refreshTables() {
         this.controlElements.forEach((val, key) => {
             if (val.type === 'table') {
                 this.updateTable(key);
             } else if (val.type === 'readout') {
                 this.updateReadout(key);
+            } else if (val.type === 'custom' && typeof val.ctrl.onSync === 'function') {
+                try {
+                    val.ctrl.onSync(val.host, val.ctrl, this.lang);
+                } catch (err) {
+                    console.error(`Custom control sync failed (${key}):`, err);
+                }
             }
         });
     }
+
 
     syncFromExperiment() {
         if (!this.currentExperiment || !this.currentExperiment.getControls) {
@@ -510,8 +618,17 @@ export class DigiLabUIManager {
                 bound.segContainer.querySelectorAll('.ctrl-seg-btn').forEach(b => {
                     b.classList.toggle('active', b.dataset.val === String(latest.value));
                 });
+                       } else if (bound.type === 'readout') {
+                this.updateReadout(latest.id, latest);
+            } else if (bound.type === 'custom' && typeof latest.onSync === 'function') {
+                try {
+                    latest.onSync(bound.host, latest, this.lang);
+                } catch (err) {
+                    console.error(`Custom control sync failed (${latest.id}):`, err);
+                }
             }
         });
+
 
         this.refreshTables();
     }
@@ -533,7 +650,3 @@ export class DigiLabUIManager {
         this.refreshTables();
     }
 }
-
-
-
-  

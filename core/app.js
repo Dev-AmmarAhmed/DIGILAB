@@ -1,9 +1,9 @@
-import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
-import { getAuth, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
+import { sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-auth.js";
 import {
     firebaseConfig,
     auth,
     db,
+    rtdb,
     SUPER_ADMIN_UID,
     signInWithEmailAndPassword,
     signOut,
@@ -12,19 +12,26 @@ import {
     getDoc,
     setDoc,
     updateDoc,
-    deleteDoc,
     collection,
     getDocs,
     query,
-    where
+    where,
+    ref,
+    set,
+    remove,
+    onDisconnect,
+    serverTimestamp
 } from "./firebase.js";
 import { DigiLabEngine } from "./engine.js";
 import { DigiLabUIManager } from "./ui-manager.js";
-
-// Secondary Auth Instance so Super Admin session never drops while registering users
-const secondaryApp = getApps().find(a => a.name === "SecondaryProvisioner")
-    || initializeApp(firebaseConfig, "SecondaryProvisioner");
-const secondaryAuth = getAuth(secondaryApp);
+import {
+    showNativeAlert,
+    showNativeConfirm,
+    openNativeDatePicker,
+    openNativeTimePicker,
+    updateNativeDateTrigger,
+    updateNativeTimeTrigger
+} from "./native-ui.js";
 
 class DigiLabApp {
     constructor() {
@@ -37,9 +44,36 @@ class DigiLabApp {
         this.engine = null;
         this.uiManager = null;
         this.activeSimExperiment = null;
+        this.activeExpConfig = null;
+        this.activeRenderMode = '2d';
         this.registeredCatalog = [];
         this.selectedSubjectTitle = 'Science Part 1';
         this.isHandlingPopState = false;
+
+                      // Dynamically loaded ONLY after verifying SUPER_ADMIN or admin role
+        this.adminControls = null;
+        this.activeExpLangPolicy = 'both';
+
+                     // Session audit state (RTDB live token + Firestore permanent log + light foreground heartbeat)
+        this.activeSession = null;
+        this.sessionStorageKey = 'digilab_active_session';
+        this.isFlushingSession = false;
+        this.sessionHeartbeatId = null;
+
+                // Live countdown interval reference for suspended account screen
+        this.suspensionTimerId = null;
+
+        // Shared in-app native UI helpers (available to dynamically loaded modules)
+        this.nativeUI = {
+            alert: showNativeAlert,
+            confirm: showNativeConfirm,
+            openDatePicker: openNativeDatePicker,
+            openTimePicker: openNativeTimePicker,
+            updateDateTrigger: updateNativeDateTrigger,
+            updateTimeTrigger: updateNativeTimeTrigger
+        };
+
+        this.labSettings = this.loadLabSettings();
 
         this.initDOMElements();
         this.initTheme();
@@ -47,26 +81,37 @@ class DigiLabApp {
         this.initNavigationHistory();
         this.bindEvents();
         this.initSimulationInfrastructure();
+        this.applyLabSettings();
         this.bootstrapApp();
     }
 
 
     initDOMElements() {
-        this.dom = {
+               this.dom = {
             loadingOverlay: document.getElementById('appLoadingOverlay'),
             practicalLoadingOverlay: document.getElementById('practicalLoadingOverlay'),
+            offlineBlockerOverlay: document.getElementById('offlineBlockerOverlay'),
+            offlineStatusText: document.getElementById('offlineStatusText'),
+            btnRetryNetwork: document.getElementById('btnRetryNetwork'),
+            btnCloseOfflineApp: document.getElementById('btnCloseOfflineApp'),
             authSection: document.getElementById('authSection'),
-            adminView: document.getElementById('adminDashboardView'),
+     adminView: document.getElementById('adminDashboardView'),
             teacherView: document.getElementById('teacherDashboardView'),
             studentView: document.getElementById('studentDashboardView'),
             simWorkspaceView: document.getElementById('simulationWorkspaceView'),
 
-            // Auth
+                        // Authentication & Password Reset
             loginForm: document.getElementById('loginForm'),
             loginIdentifier: document.getElementById('loginIdentifier'),
             loginPassword: document.getElementById('loginPassword'),
             loginSubmitBtn: document.getElementById('loginSubmitBtn'),
             authErrorMessage: document.getElementById('authErrorMessage'),
+            btnShowForgotPassword: document.getElementById('btnShowForgotPassword'),
+            forgotPasswordBox: document.getElementById('forgotPasswordBox'),
+            resetEmailInput: document.getElementById('resetEmailInput'),
+            resetStatusMessage: document.getElementById('resetStatusMessage'),
+            btnSendResetLink: document.getElementById('btnSendResetLink'),
+            btnCancelForgotPassword: document.getElementById('btnCancelForgotPassword'),
 
             // Header & Kebab Menu
             userProfileBadge: document.getElementById('userProfileBadge'),
@@ -74,17 +119,116 @@ class DigiLabApp {
             userNameDisplay: document.getElementById('userNameDisplay'),
             userMenuBtn: document.getElementById('userMenuBtn'),
             userDropdownMenu: document.getElementById('userDropdownMenu'),
-            themePillButtons: document.querySelectorAll('.theme-pill-btn'),
+                        themePillButtons: document.querySelectorAll('.theme-pill-btn'),
+            openSettingsModalBtn: document.getElementById('openSettingsModalBtn'),
             logoutBtn: document.getElementById('logoutBtn'),
+
+            // Laboratory Settings Modal
+            modalLabSettings: document.getElementById('modalLabSettings'),
+            settingsGraphicsDesc: document.getElementById('settingsGraphicsDesc'),
+            gfxChoiceButtons: document.querySelectorAll('.gfx-choice-btn'),
+                       toggleFpsBadgeInput: document.getElementById('toggleFpsBadgeInput'),
+            toggleTelemetryInput: document.getElementById('toggleTelemetryInput'),
+            toggleGridOverlayInput: document.getElementById('toggleGridOverlayInput'),
+            toggleHapticsInput: document.getElementById('toggleHapticsInput'),
+            btnResetLabSettings: document.getElementById('btnResetLabSettings'),
+            btnDoneLabSettings: document.getElementById('btnDoneLabSettings'),
 
             // Admin Drawer & Sections
             adminHamburgerBtn: document.getElementById('adminHamburgerBtn'),
             adminNavDrawerOverlay: document.getElementById('adminNavDrawerOverlay'),
             btnCloseAdminDrawer: document.getElementById('btnCloseAdminDrawer'),
-            btnAdminNavUsers: document.getElementById('btnAdminNavUsers'),
+                                 btnAdminNavUsers: document.getElementById('btnAdminNavUsers'),
             btnAdminNavAccessLab: document.getElementById('btnAdminNavAccessLab'),
+            btnAdminNavUsersDirectory: document.getElementById('btnAdminNavUsersDirectory'),
+            btnAdminNavLogs: document.getElementById('btnAdminNavLogs'),
             adminUsersManagementSection: document.getElementById('adminUsersManagementSection'),
             adminAccessLabSection: document.getElementById('adminAccessLabSection'),
+            adminUsersDirectorySection: document.getElementById('adminUsersDirectorySection'),
+            adminLogsSection: document.getElementById('adminLogsSection'),
+
+            // Admin Session Logs & Analytics View
+            logsCacheStatusBadge: document.getElementById('logsCacheStatusBadge'),
+            btnSyncLogsNow: document.getElementById('btnSyncLogsNow'),
+            logsProfilesListView: document.getElementById('logsProfilesListView'),
+            logsSearchInput: document.getElementById('logsSearchInput'),
+            logsClassFilter: document.getElementById('logsClassFilter'),
+            logsDateFilter: document.getElementById('logsDateFilter'),
+            btnClearLogsFilters: document.getElementById('btnClearLogsFilters'),
+            logsResultsMeta: document.getElementById('logsResultsMeta'),
+            logsStudentListContainer: document.getElementById('logsStudentListContainer'),
+            logsStudentDetailView: document.getElementById('logsStudentDetailView'),
+            btnBackToLogsList: document.getElementById('btnBackToLogsList'),
+            btnOpenSpecificDateModal: document.getElementById('btnOpenSpecificDateModal'),
+            logsDetailAvatar: document.getElementById('logsDetailAvatar'),
+            logsDetailName: document.getElementById('logsDetailName'),
+            logsDetailUserId: document.getElementById('logsDetailUserId'),
+            logsDetailClass: document.getElementById('logsDetailClass'),
+            logsDetailLastSeen: document.getElementById('logsDetailLastSeen'),
+            logsDetailTotalSessions: document.getElementById('logsDetailTotalSessions'),
+            logsDetailTotalDuration: document.getElementById('logsDetailTotalDuration'),
+            logsDetailTotalExperiments: document.getElementById('logsDetailTotalExperiments'),
+            logsChartSubtitle: document.getElementById('logsChartSubtitle'),
+            studentActivityChart: document.getElementById('studentActivityChart'),
+                      modalSpecificDateLogs: document.getElementById('modalSpecificDateLogs'),
+            specificModalTitle: document.getElementById('specificModalTitle'),
+            specificDateInput: document.getElementById('specificDateInput'),
+            btnShowAllStudentLogs: document.getElementById('btnShowAllStudentLogs'),
+            specificDateLogsTableBody: document.getElementById('specificDateLogsTableBody'),
+
+                    // Admin Users Directory & Profile Detail View
+            usersDirCountBadge: document.getElementById('usersDirCountBadge'),
+            btnRefreshUsersDir: document.getElementById('btnRefreshUsersDir'),
+            btnNewRegistration: document.getElementById('btnNewRegistration'),
+            newRegistrationMenu: document.getElementById('newRegistrationMenu'),
+            btnRegOptionTeacher: document.getElementById('btnRegOptionTeacher'),
+            btnRegOptionStudent: document.getElementById('btnRegOptionStudent'),
+            usersDirListView: document.getElementById('usersDirListView'),
+            btnDirTabTeachers: document.getElementById('btnDirTabTeachers'),
+            btnDirTabStudents: document.getElementById('btnDirTabStudents'),
+            usersDirSearchInput: document.getElementById('usersDirSearchInput'),
+            btnClearUsersDirSearch: document.getElementById('btnClearUsersDirSearch'),
+            usersDirCardsContainer: document.getElementById('usersDirCardsContainer'),
+            usersDirProfileView: document.getElementById('usersDirProfileView'),
+            btnBackToUsersDirList: document.getElementById('btnBackToUsersDirList'),
+            btnEditSelectedProfile: document.getElementById('btnEditSelectedProfile'),
+            usersDirProfileAvatar: document.getElementById('usersDirProfileAvatar'),
+            usersDirProfileName: document.getElementById('usersDirProfileName'),
+            usersDirProfileRoleBadge: document.getElementById('usersDirProfileRoleBadge'),
+            usersDirProfileStatusBadge: document.getElementById('usersDirProfileStatusBadge'),
+            usersDirProfileUsername: document.getElementById('usersDirProfileUsername'),
+            usersDirProfileClassLabel: document.getElementById('usersDirProfileClassLabel'),
+            usersDirProfileClass: document.getElementById('usersDirProfileClass'),
+            usersDirProfilePhone: document.getElementById('usersDirProfilePhone'),
+            usersDirProfileEmail: document.getElementById('usersDirProfileEmail'),
+                        usersDirProfileLastSeen: document.getElementById('usersDirProfileLastSeen'),
+            usersDirProfileTotalExps: document.getElementById('usersDirProfileTotalExps'),
+            usersDirProfileActiveMins: document.getElementById('usersDirProfileActiveMins'),
+
+            // User Actions & Timed Suspension Modals (Admin Profile Page)
+            btnOpenUserActionsModal: document.getElementById('btnOpenUserActionsModal'),
+            modalUserActions: document.getElementById('modalUserActions'),
+            userActionsModalTitle: document.getElementById('userActionsModalTitle'),
+            btnActionBlockUser: document.getElementById('btnActionBlockUser'),
+            btnActionSuspendUser: document.getElementById('btnActionSuspendUser'),
+            btnActionResetUser: document.getElementById('btnActionResetUser'),
+            btnActionDeleteUser: document.getElementById('btnActionDeleteUser'),
+            modalSuspendUser: document.getElementById('modalSuspendUser'),
+            suspendModalTitle: document.getElementById('suspendModalTitle'),
+            formSuspendUser: document.getElementById('formSuspendUser'),
+            suspendUntilDate: document.getElementById('suspendUntilDate'),
+            suspendUntilTime: document.getElementById('suspendUntilTime'),
+            suspendUserError: document.getElementById('suspendUserError'),
+            btnConfirmSuspendUser: document.getElementById('btnConfirmSuspendUser'),
+
+            // Account Suspended Full-Screen View
+            suspendedAccountView: document.getElementById('suspendedAccountView'),
+            suspendedMenuBtn: document.getElementById('suspendedMenuBtn'),
+            suspendedDropdownMenu: document.getElementById('suspendedDropdownMenu'),
+            btnSuspendedLogout: document.getElementById('btnSuspendedLogout'),
+            suspendedCountdownTimer: document.getElementById('suspendedCountdownTimer'),
+            suspendedUntilDisplay: document.getElementById('suspendedUntilDisplay'),
+            btnSuspendedRetryLogin: document.getElementById('btnSuspendedRetryLogin'),
 
             // Admin Controls & Directories
             openRegisterTeacherModalBtn: document.getElementById('openRegisterTeacherModalBtn'),
@@ -93,11 +237,43 @@ class DigiLabApp {
             modalRegisterStudent: document.getElementById('modalRegisterStudent'),
             formRegisterTeacher: document.getElementById('formRegisterTeacher'),
             formRegisterStudent: document.getElementById('formRegisterStudent'),
+                        // Registration Auto-Password Inputs
+            teacherRegName: document.getElementById('teacherRegName'),
+            teacherRegPhone: document.getElementById('teacherRegPhone'),
+            teacherRegPassword: document.getElementById('teacherRegPassword'),
+            studentRegName: document.getElementById('studentRegName'),
+            studentRegPhone: document.getElementById('studentRegPhone'),
+            studentRegPassword: document.getElementById('studentRegPassword'),
             teacherRegError: document.getElementById('teacherRegError'),
             studentRegError: document.getElementById('studentRegError'),
+
+            // Edit User Modal (Teacher / Student)
+            modalEditUser: document.getElementById('modalEditUser'),
+            editUserModalTitle: document.getElementById('editUserModalTitle'),
+            formEditUser: document.getElementById('formEditUser'),
+            editUserUid: document.getElementById('editUserUid'),
+            editUserRole: document.getElementById('editUserRole'),
+            editUserIdDisplay: document.getElementById('editUserIdDisplay'),
+            editUserPhone: document.getElementById('editUserPhone'),
+            editUserName: document.getElementById('editUserName'),
+            editUserEmail: document.getElementById('editUserEmail'),
+            editStudentClassGroup: document.getElementById('editStudentClassGroup'),
+            editStudentClassSelect: document.getElementById('editStudentClassSelect'),
+            editTeacherClassesGroup: document.getElementById('editTeacherClassesGroup'),
+            editUserError: document.getElementById('editUserError'),
+            btnSubmitEditUser: document.getElementById('btnSubmitEditUser'),
+
             adminClassSelector: document.getElementById('adminClassSelector'),
+adminExpCountBadge: document.getElementById('adminExpCountBadge'),
+            adminExamLockBar: document.getElementById('adminExamLockBar'),
+            adminExamLockToggle: document.getElementById('adminExamLockToggle'),
+            adminExpSearchInput: document.getElementById('adminExpSearchInput'),
+            adminExpSubjectFilter: document.getElementById('adminExpSubjectFilter'),
+            btnBulkUnlockAll: document.getElementById('btnBulkUnlockAll'),
+            btnBulkLockAll: document.getElementById('btnBulkLockAll'),
+            btnBulkHideAll: document.getElementById('btnBulkHideAll'),
             experimentsTableBody: document.getElementById('experimentsTableBody'),
-            teachersTableBody: document.getElementById('teachersTableBody'),
+teachersTableBody: document.getElementById('teachersTableBody'),
             studentsTableBody: document.getElementById('studentsTableBody'),
             adminTabs: document.querySelectorAll('.admin-tab-btn'),
             adminTabContents: document.querySelectorAll('.admin-tab-content'),
@@ -141,6 +317,9 @@ class DigiLabApp {
             simExperimentMeta: document.getElementById('simExperimentMeta'),
             simExperimentTitle: document.getElementById('simExperimentTitle'),
             simDynamicControlsContainer: document.getElementById('simDynamicControlsContainer'),
+                        adminRenderModeSwitcher: document.getElementById('adminRenderModeSwitcher'),
+            btnMode2D: document.getElementById('btnMode2D'),
+            btnMode3D: document.getElementById('btnMode3D'),
             btnExitSimulation: document.getElementById('btnExitSimulation'),
             btnResetSimulation: document.getElementById('btnResetSimulation'),
             btnToggleFullscreen: document.getElementById('btnToggleFullscreen'),
@@ -169,6 +348,92 @@ class DigiLabApp {
         };
     }
 
+        // ========================================================
+    // LABORATORY SETTINGS PERSISTENCE & HARDWARE SYNC
+    // ========================================================
+
+        loadLabSettings() {
+        const defaults = {
+            graphics: 'high',
+            showFps: false,
+            showTelemetry: true,
+            showGrid: true,
+            haptics: true
+        };
+
+        try {
+            const raw = localStorage.getItem('digilab_settings');
+            if (!raw) return defaults;
+            return { ...defaults, ...JSON.parse(raw) };
+        } catch (err) {
+            return defaults;
+        }
+    }
+
+    saveLabSettings() {
+        try {
+            localStorage.setItem('digilab_settings', JSON.stringify(this.labSettings));
+        } catch (err) {
+            console.warn("Unable to persist lab settings:", err);
+        }
+    }
+
+    triggerHaptic(ms = 10) {
+        if (!this.labSettings?.haptics) return;
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+            try {
+                navigator.vibrate(ms);
+            } catch (err) {}
+        }
+    }
+
+    syncSettingsModalUI() {
+        const gfx = this.labSettings.graphics || 'high';
+        this.dom.gfxChoiceButtons?.forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.gfx === gfx);
+        });
+
+        if (this.dom.settingsGraphicsDesc) {
+            const descMap = {
+                low: "Low • 1x Battery Saver (60 FPS)",
+                medium: "Medium • 1.5x Balanced Render",
+                high: "High • Ultra Crisp 2x Render"
+            };
+            this.dom.settingsGraphicsDesc.textContent = descMap[gfx] || descMap.high;
+        }
+
+                if (this.dom.toggleFpsBadgeInput) {
+            this.dom.toggleFpsBadgeInput.checked = Boolean(this.labSettings.showFps);
+        }
+        if (this.dom.toggleTelemetryInput) {
+            this.dom.toggleTelemetryInput.checked = this.labSettings.showTelemetry !== false;
+        }
+        if (this.dom.toggleGridOverlayInput) {
+            this.dom.toggleGridOverlayInput.checked = Boolean(this.labSettings.showGrid);
+        }
+
+        if (this.dom.toggleHapticsInput) {
+            this.dom.toggleHapticsInput.checked = Boolean(this.labSettings.haptics);
+        }
+    }
+
+    applyLabSettings() {
+        this.syncSettingsModalUI();
+
+        if (this.dom.fpsBadge) {
+            this.dom.fpsBadge.classList.toggle('hidden', !this.labSettings.showFps);
+        }
+
+        if (this.engine) {
+            if (typeof this.engine.setGraphicsQuality === 'function') {
+                this.engine.setGraphicsQuality(this.labSettings.graphics);
+            }
+            if (typeof this.engine.setGridVisible === 'function') {
+                this.engine.setGridVisible(this.labSettings.showGrid);
+            }
+        }
+    }
+
     // ========================================================
     // THEME & CUSTOM NATIVE DROPDOWNS
     // ========================================================
@@ -178,12 +443,15 @@ class DigiLabApp {
         this.applyTheme(savedTheme);
     }
 
-    applyTheme(theme) {
+        applyTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
         localStorage.setItem('digilab_theme', theme);
         this.dom.themePillButtons?.forEach(btn => {
             btn.classList.toggle('active', btn.dataset.themeVal === theme);
         });
+        if (this.engine && typeof this.engine.sync3DTheme === 'function') {
+            this.engine.sync3DTheme();
+        }
     }
 
     initCustomSelectors() {
@@ -225,13 +493,18 @@ class DigiLabApp {
             });
         });
 
-                document.addEventListener('click', () => {
+                   document.addEventListener('click', () => {
             document.querySelectorAll('.custom-select-wrapper').forEach(wrapper => {
                 wrapper.classList.remove('open');
                 wrapper.querySelector('.custom-select-options')?.classList.add('hidden');
             });
             this.dom.userDropdownMenu?.classList.add('hidden');
+            this.dom.suspendedDropdownMenu?.classList.add('hidden');
+            this.dom.newRegistrationMenu?.classList.add('hidden');
+            this.dom.btnNewRegistration?.setAttribute('aria-expanded', 'false');
         });
+
+
     }
 
     // ========================================================
@@ -262,9 +535,9 @@ class DigiLabApp {
                     return;
                 }
 
-                if (state.digilabRoute === 'practicals') {
-                    if (this.userRole === 'super_admin' || this.userRole === 'admin') {
-                        this.openAdminLabExperiments(
+                              if (state.digilabRoute === 'practicals') {
+                    if (this.isAdminUser() && this.adminControls) {
+                        this.adminControls.openAdminLabExperiments(
                             state.subjectId || this.selectedSubject,
                             state.subjectTitle || this.selectedSubjectTitle,
                             true
@@ -277,19 +550,20 @@ class DigiLabApp {
                         );
                     }
                 } else if (state.digilabRoute === 'subjects') {
-                    if (this.userRole === 'super_admin' || this.userRole === 'admin') {
-                        this.showAdminLabSubjectsView(true);
+                    if (this.isAdminUser() && this.adminControls) {
+                        this.adminControls.showAdminLabSubjectsView(true);
                     } else if (this.userRole === 'student') {
                         this.showStudentSubjectsView(true);
                     }
                 } else {
                     // Root route reached: return to default dashboard root (next back exits to phone home)
-                    if (this.userRole === 'super_admin' || this.userRole === 'admin') {
-                        this.switchAdminSection('users', true);
+                    if (this.isAdminUser() && this.adminControls) {
+                        this.adminControls.switchAdminSection('users', true);
                     } else if (this.userRole === 'student') {
                         this.showStudentSubjectsView(true);
                     }
                 }
+
             } finally {
                 this.isHandlingPopState = false;
             }
@@ -314,7 +588,16 @@ class DigiLabApp {
     // BOOTSTRAP & LIGHTWEIGHT REGISTRY CATALOG
     // ========================================================
 
-    async bootstrapApp() {
+       async bootstrapApp() {
+        const isOnline = await this.checkInternetConnectivity();
+        if (!isOnline) {
+            this.hideLoader();
+            this.showOfflineBlocker(true);
+            return;
+        }
+
+        this.showOfflineBlocker(false);
+
         setTimeout(() => {
             if (this.dom.loadingOverlay && !this.dom.loadingOverlay.classList.contains('hidden')) {
                 this.hideLoader();
@@ -326,9 +609,363 @@ class DigiLabApp {
         } catch (err) {
             console.warn("Catalog indexing warning:", err);
         } finally {
+            this.initSessionLifecycleListeners();
             this.initAuthListener();
         }
     }
+
+    /**
+     * Checks active internet connectivity with a single lightweight ping (no polling).
+     */
+    async checkInternetConnectivity() {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            return false;
+        }
+
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 3500) : null;
+
+        try {
+            await fetch(`${firebaseConfig.databaseURL}/.json?shallow=true`, {
+                method: 'GET',
+                cache: 'no-store',
+                mode: 'no-cors',
+                signal: controller ? controller.signal : undefined
+            });
+            return true;
+        } catch (err) {
+            return false;
+        } finally {
+            if (timeoutId) clearTimeout(timeoutId);
+        }
+    }
+
+    showOfflineBlocker(visible, hintMessage = '') {
+        if (!this.dom.offlineBlockerOverlay) return;
+        this.dom.offlineBlockerOverlay.classList.toggle('hidden', !visible);
+
+        if (this.dom.offlineStatusText) {
+            if (hintMessage) {
+                this.dom.offlineStatusText.textContent = hintMessage;
+                this.dom.offlineStatusText.classList.remove('hidden');
+            } else {
+                this.dom.offlineStatusText.textContent = '';
+                this.dom.offlineStatusText.classList.add('hidden');
+            }
+        }
+    }
+
+    // ========================================================
+    // ZERO-POLLING SESSION AUDIT (RTDB TOKEN + FIRESTORE LOG)
+    // ========================================================
+
+      initSessionLifecycleListeners() {
+        // Flush duration & experiments when app is hidden; resume light heartbeat when visible
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden' && this.activeSession) {
+                this.stopSessionHeartbeat();
+                this.flushSessionToFirestore(false);
+            } else if (document.visibilityState === 'visible' && this.activeSession) {
+                this.saveSessionBackup();
+                this.startSessionHeartbeat();
+            }
+        });
+
+        window.addEventListener('pagehide', () => {
+            this.stopSessionHeartbeat();
+            if (this.activeSession) {
+                this.flushSessionToFirestore(true);
+            }
+        });
+    }
+
+    startSessionHeartbeat() {
+        this.stopSessionHeartbeat();
+        if (!this.activeSession) return;
+
+        this.sessionHeartbeatId = setInterval(() => {
+            if (!this.activeSession || document.visibilityState !== 'visible') return;
+            const nowTs = Date.now();
+            this.activeSession.lastSeenTimestamp = nowTs;
+            this.saveSessionBackup();
+
+            // Keep RTDB live token timestamp fresh without spending Firestore writes
+            const rtdbSessionRef = ref(rtdb, `active_sessions/${this.activeSession.uid}/${this.activeSession.token}`);
+            set(rtdbSessionRef, {
+                token: this.activeSession.token,
+                startedAt: this.activeSession.loginTimestamp,
+                lastSeenTimestamp: nowTs,
+                deviceName: this.activeSession.deviceName,
+                role: this.activeSession.role
+            }).catch(() => {});
+        }, 60000);
+    }
+
+    stopSessionHeartbeat() {
+        if (this.sessionHeartbeatId) {
+            clearInterval(this.sessionHeartbeatId);
+            this.sessionHeartbeatId = null;
+        }
+    }
+
+
+    generateSessionToken() {
+        const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
+        return `SESS_${Date.now()}_${rand}`;
+    }
+
+    getReadableDeviceName() {
+        const ua = navigator.userAgent || '';
+        const platform = navigator.userAgentData?.platform || '';
+
+        // Attempt to extract Android device model when exposed by WebView/Browser
+        const androidMatch = ua.match(/Android\s[\d.]+;\s([^;)]+)/i);
+        if (androidMatch && androidMatch[1]) {
+            const rawModel = androidMatch[1].replace(/\s*Build\/.*$/i, '').trim();
+            if (rawModel && rawModel.toLowerCase() !== 'wv') {
+                return `Android (${rawModel})`;
+            }
+            return 'Android Device';
+        }
+        if (/iPhone/i.test(ua)) return 'Apple iPhone';
+        if (/iPad/i.test(ua)) return 'Apple iPad';
+        if (/Windows/i.test(ua) || /Windows/i.test(platform)) return 'Windows PC';
+        if (/Macintosh|Mac OS/i.test(ua)) return 'macOS Device';
+        if (/Linux/i.test(ua)) return 'Linux Device';
+        return 'Web Browser Device';
+    }
+
+    formatDuration(totalSeconds) {
+        const secs = Math.max(0, Math.floor(totalSeconds));
+        const hours = Math.floor(secs / 3600);
+        const mins = Math.floor((secs % 3600) / 60);
+        const remSecs = secs % 60;
+
+        if (hours > 0) return `${hours}h ${mins}m ${remSecs}s`;
+        if (mins > 0) return `${mins}m ${remSecs}s`;
+        return `${remSecs}s`;
+    }
+
+    saveSessionBackup() {
+        if (!this.activeSession) return;
+        try {
+            localStorage.setItem(this.sessionStorageKey, JSON.stringify({
+                ...this.activeSession,
+                lastSeenTimestamp: Date.now()
+            }));
+        } catch (err) {
+            console.warn("Unable to save session backup:", err);
+        }
+    }
+
+    async flushPendingRecoveredSession() {
+        let raw = null;
+        try {
+            raw = localStorage.getItem(this.sessionStorageKey);
+        } catch (err) {
+            return;
+        }
+        if (!raw) return;
+
+        try {
+            const prev = JSON.parse(raw);
+            if (!prev || !prev.token) return;
+
+            const endTs = prev.lastSeenTimestamp || Date.now();
+            const durationSeconds = Math.max(0, Math.floor((endTs - prev.loginTimestamp) / 1000));
+
+            await updateDoc(doc(db, "session_logs", prev.token), {
+                lastSeenTimestamp: endTs,
+                logoutTime: new Date(endTs).toLocaleTimeString('en-IN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    hour12: true
+                }),
+                durationSeconds,
+                durationFormatted: this.formatDuration(durationSeconds),
+                experiments: Array.isArray(prev.experiments) ? prev.experiments : [],
+                status: 'ended'
+            });
+        } catch (err) {
+            console.warn("Previous session recovery skipped:", err.message);
+        } finally {
+            try {
+                localStorage.removeItem(this.sessionStorageKey);
+            } catch (err) {}
+        }
+    }
+
+    async startUserSession(user, profileData, role) {
+        // Recover and close any previous unclosed session (e.g. Android WebView force-kill)
+        await this.flushPendingRecoveredSession();
+
+        const now = new Date();
+        const nowTs = now.getTime();
+        const token = this.generateSessionToken();
+        const deviceName = this.getReadableDeviceName();
+
+        const formattedDate = now.toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric'
+        });
+        const formattedDay = now.toLocaleDateString('en-IN', { weekday: 'long' });
+        const formattedTime = now.toLocaleTimeString('en-IN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: true
+        });
+
+        this.activeSession = {
+            token,
+            uid: user.uid,
+            userId: profileData?.userId || (role === 'super_admin' ? 'SUPER-ADMIN' : '-'),
+            name: profileData?.name || (role === 'super_admin' ? 'Master Admin' : 'User'),
+            role,
+            standard: profileData?.standard ? String(profileData.standard) : '',
+            date: formattedDate,
+            day: formattedDay,
+            loginTime: formattedTime,
+            loginTimestamp: nowTs,
+            lastSeenTimestamp: nowTs,
+            deviceName,
+            experiments: []
+        };
+
+        this.saveSessionBackup();
+
+              // 1. Write live active token to RTDB with automatic disconnect cleanup
+        try {
+            const rtdbSessionRef = ref(rtdb, `active_sessions/${user.uid}/${token}`);
+            await set(rtdbSessionRef, {
+                token,
+                startedAt: serverTimestamp(),
+                lastSeenTimestamp: nowTs,
+                deviceName,
+                role
+            });
+            onDisconnect(rtdbSessionRef).remove();
+        } catch (err) {
+            console.warn("RTDB session token warning:", err.message);
+        }
+
+        // 2. Write permanent initial audit record to Firestore
+        try {
+            await setDoc(doc(db, "session_logs", token), {
+                token,
+                uid: user.uid,
+                userId: this.activeSession.userId,
+                name: this.activeSession.name,
+                role,
+                standard: this.activeSession.standard,
+                date: formattedDate,
+                day: formattedDay,
+                loginTime: formattedTime,
+                loginTimestamp: nowTs,
+                lastSeenTimestamp: nowTs,
+                logoutTime: '',
+                durationSeconds: 0,
+                durationFormatted: '0s',
+                deviceName,
+                status: 'active',
+                experiments: []
+            });
+        } catch (err) {
+            console.warn("Firestore session log init warning:", err.message);
+        }
+
+        // 3. Start lightweight foreground heartbeat (0 Firestore writes)
+        this.startSessionHeartbeat();
+    }
+
+
+    /**
+     * Records an opened experiment in memory & localStorage only (zero extra Firestore writes).
+     */
+    recordSessionExperiment(expConfig, mode) {
+        if (!this.activeSession || !expConfig) return;
+
+        const openedAt = new Date().toLocaleTimeString('en-IN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: true
+        });
+
+        this.activeSession.experiments.push({
+            id: expConfig.id || 'unknown',
+            title: expConfig.metadata?.title || expConfig.title || 'Untitled',
+            mode: mode || '2d',
+            openedAt
+        });
+        this.activeSession.lastSeenTimestamp = Date.now();
+        this.saveSessionBackup();
+    }
+
+    /**
+     * Flushes session duration and experiment history to Firestore in a single write.
+     */
+    async flushSessionToFirestore(markEnded = false) {
+        if (!this.activeSession || this.isFlushingSession) return;
+        this.isFlushingSession = true;
+
+        const nowTs = Date.now();
+        const durationSeconds = Math.max(0, Math.floor((nowTs - this.activeSession.loginTimestamp) / 1000));
+        this.activeSession.lastSeenTimestamp = nowTs;
+        this.saveSessionBackup();
+
+        const payload = {
+            lastSeenTimestamp: nowTs,
+            durationSeconds,
+            durationFormatted: this.formatDuration(durationSeconds),
+            experiments: this.activeSession.experiments
+        };
+
+        if (markEnded) {
+            payload.status = 'ended';
+            payload.logoutTime = new Date(nowTs).toLocaleTimeString('en-IN', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true
+            });
+        }
+
+        try {
+            await updateDoc(doc(db, "session_logs", this.activeSession.token), payload);
+        } catch (err) {
+            console.warn("Firestore session flush warning:", err.message);
+        } finally {
+            this.isFlushingSession = false;
+        }
+    }
+
+    /**
+     * Ends session cleanly on logout: deletes RTDB token, keeps permanent Firestore log.
+     */
+       async endUserSessionOnLogout() {
+        if (!this.activeSession) return;
+        this.stopSessionHeartbeat();
+        const { uid, token } = this.activeSession;
+
+        await this.flushSessionToFirestore(true);
+
+        try {
+            await remove(ref(rtdb, `active_sessions/${uid}/${token}`));
+        } catch (err) {
+            console.warn("RTDB session remove warning:", err.message);
+        }
+
+        try {
+            localStorage.removeItem(this.sessionStorageKey);
+        } catch (err) {}
+
+        this.activeSession = null;
+    }
+
+
 
     async loadRegistryCatalog() {
         let registryPaths = [];
@@ -342,20 +979,25 @@ class DigiLabApp {
             console.warn("experiments/registry.js not loaded:", err.message);
         }
 
-        const baselinePath = "../experiments/10/science-1/04-ohms-law.js";
-        if (!registryPaths.includes(baselinePath)) {
-            registryPaths.push(baselinePath);
-        }
-
-        this.registeredCatalog = [];
+                this.registeredCatalog = [];
+        const catalogMap = new Map();
 
         for (const path of registryPaths) {
             const match = path.match(/\/experiments\/(\d+)\/([^/]+)\/(.+)\.js$/);
             if (!match) continue;
 
-            const standard = match[1];
+            const standard = match[1].toString();
             const rawSubject = match[2].toLowerCase();
-            const fileSlug = match[3];
+            const rawFileSlug = match[3];
+
+            // Detect 2d- or 3d- dual-file prefix (e.g., 2d-01Pendulum.js / 3d-01Pendulum.js)
+            let fileMode = 'default';
+            let baseSlug = rawFileSlug;
+            const prefixMatch = rawFileSlug.match(/^(2d|3d)-(.+)$/i);
+            if (prefixMatch) {
+                fileMode = prefixMatch[1].toLowerCase();
+                baseSlug = prefixMatch[2];
+            }
 
             let cleanSubject = "Science 1";
             if (rawSubject.includes("physics")) cleanSubject = "Physics";
@@ -364,41 +1006,44 @@ class DigiLabApp {
             else if (rawSubject.includes("math")) cleanSubject = "Mathematics";
             else if (rawSubject.includes("2")) cleanSubject = "Science 2";
 
-            let generatedTitle = fileSlug.replace(/^\d+-/, '').replace(/[-_]/g, ' ');
-            generatedTitle = generatedTitle.charAt(0).toUpperCase() + generatedTitle.slice(1);
-            let expId = `exp_${standard}_${fileSlug.replace(/[-]/g, '_')}`;
+            // Human-friendly title from slug (handles both camelCase and kebab-case)
+            const spacedSlug = baseSlug
+                .replace(/^\d+[-_]?/, '')
+                .replace(/([a-z])([A-Z])/g, '$1 $2')
+                .replace(/[-_]+/g, ' ')
+                .trim();
+            const generatedTitle = spacedSlug
+                ? spacedSlug.charAt(0).toUpperCase() + spacedSlug.slice(1)
+                : baseSlug;
 
-            if (fileSlug.includes("ohms")) {
-                generatedTitle = "Verification of Ohm's Law (V = IR)";
-                expId = "exp_10_04";
-            } else if (fileSlug.includes("pendulum")) {
-                generatedTitle = "Determination of 'g' using Simple Pendulum";
-                expId = "exp_10_01";
-            } else if (fileSlug.includes("free-fall") || fileSlug.includes("freefall")) {
-                generatedTitle = "Study of Free Fall and Kinematic Equations (s = ½gt²)";
-                expId = "exp_10_01_freefall";
-            } else if (fileSlug.includes("prism")) {
-                generatedTitle = "Refraction of Light Through a Glass Prism";
-                expId = "exp_10_06_prism";
-            } else if (fileSlug.includes("optics")) {
-                generatedTitle = "Chapter 9: Complete Ray & Wave Optics Lab";
-                expId = "exp_12_phy_09_optics";
+            const expId = `exp_${standard}_${baseSlug.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+            const mapKey = `${standard}::${cleanSubject}::${expId}`;
+
+            if (!catalogMap.has(mapKey)) {
+                catalogMap.set(mapKey, {
+                    id: expId,
+                    standard,
+                    subject: cleanSubject,
+                    title: generatedTitle,
+                    filePath2D: null,
+                    filePath3D: null,
+                    filePathDefault: null,
+                    modules: { '2d': null, '3d': null, default: null },
+                    metadata: null
+                });
             }
 
-            this.registeredCatalog.push({
-                id: expId,
-                standard: standard.toString(),
-                subject: cleanSubject,
-                title: generatedTitle,
-                filePath: path,
-                isLoaded: false,
-                instanceClass: null,
-                metadata: null
-            });
+            const entry = catalogMap.get(mapKey);
+            if (fileMode === '2d') entry.filePath2D = path;
+            else if (fileMode === '3d') entry.filePath3D = path;
+            else entry.filePathDefault = path;
         }
+
+               this.registeredCatalog = Array.from(catalogMap.values());
     }
 
     normalizeSubjectKey(str) {
+
         if (!str) return '';
         return str.toLowerCase().replace(/part\s*/g, '').replace(/[-\s]/g, '');
     }
@@ -431,9 +1076,12 @@ class DigiLabApp {
             this.hideInstrumentPopover();
         };
 
-        this.engine.onExperimentSync = () => {
-            if (this.uiManager) this.uiManager.syncFromExperiment();
+              this.engine.onExperimentSync = () => {
+            if (this.uiManager && this.activeSimExperiment) {
+                this.uiManager.syncFromExperiment();
+            }
         };
+
     }
 
     bindEvents() {
@@ -443,90 +1091,166 @@ class DigiLabApp {
             this.dom.userDropdownMenu?.classList.toggle('hidden');
         });
 
-        this.dom.themePillButtons?.forEach(btn => {
+                this.dom.themePillButtons?.forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.applyTheme(btn.dataset.themeVal);
+                this.triggerHaptic(10);
             });
         });
 
-        // Auth Form
+        // Laboratory Settings Modal & Controls
+        this.dom.openSettingsModalBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.dom.userDropdownMenu?.classList.add('hidden');
+            this.syncSettingsModalUI();
+            this.dom.modalLabSettings?.classList.remove('hidden');
+            this.triggerHaptic(12);
+        });
+
+        this.dom.modalLabSettings?.addEventListener('click', (e) => {
+            if (e.target === this.dom.modalLabSettings) {
+                this.dom.modalLabSettings.classList.add('hidden');
+            }
+        });
+
+        this.dom.btnDoneLabSettings?.addEventListener('click', () => {
+            this.dom.modalLabSettings?.classList.add('hidden');
+            this.triggerHaptic(10);
+        });
+
+        this.dom.gfxChoiceButtons?.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const chosen = btn.dataset.gfx;
+                if (!chosen) return;
+                this.labSettings.graphics = chosen;
+                this.saveLabSettings();
+                this.applyLabSettings();
+                this.triggerHaptic(14);
+            });
+        });
+
+                this.dom.toggleFpsBadgeInput?.addEventListener('change', (e) => {
+            this.labSettings.showFps = e.target.checked;
+            this.saveLabSettings();
+            this.applyLabSettings();
+            this.triggerHaptic(10);
+        });
+
+        this.dom.toggleTelemetryInput?.addEventListener('change', (e) => {
+            this.labSettings.showTelemetry = e.target.checked;
+            this.saveLabSettings();
+            this.applyLabSettings();
+            this.triggerHaptic(10);
+        });
+
+        this.dom.toggleGridOverlayInput?.addEventListener('change', (e) => {
+            this.labSettings.showGrid = e.target.checked;
+            this.saveLabSettings();
+            this.applyLabSettings();
+            this.triggerHaptic(10);
+        });
+
+        this.dom.toggleHapticsInput?.addEventListener('change', (e) => {
+            this.labSettings.haptics = e.target.checked;
+            this.saveLabSettings();
+            this.triggerHaptic(15);
+        });
+
+               this.dom.btnResetLabSettings?.addEventListener('click', () => {
+            this.labSettings = {
+                graphics: 'high',
+                showFps: false,
+                showTelemetry: true,
+                showGrid: true,
+                haptics: true
+            };
+            this.saveLabSettings();
+            this.applyLabSettings();
+            this.triggerHaptic(18);
+        });
+
+
+               // Auth Form & Forgot Password Flow
         this.dom.loginForm?.addEventListener('submit', async (e) => {
             e.preventDefault();
             await this.handleLogin();
         });
 
-        this.dom.logoutBtn?.addEventListener('click', async () => {
+        this.dom.btnShowForgotPassword?.addEventListener('click', () => {
+            this.toggleForgotPasswordBox(true);
+        });
+
+        this.dom.btnCancelForgotPassword?.addEventListener('click', () => {
+            this.toggleForgotPasswordBox(false);
+        });
+
+        this.dom.btnSendResetLink?.addEventListener('click', async () => {
+            await this.handleForgotPasswordSubmit();
+        });
+
+             // Offline Blocker Actions
+        this.dom.btnRetryNetwork?.addEventListener('click', async () => {
+            if (this.dom.btnRetryNetwork) {
+                this.dom.btnRetryNetwork.disabled = true;
+                this.dom.btnRetryNetwork.textContent = "Checking...";
+            }
+            const online = await this.checkInternetConnectivity();
+            if (this.dom.btnRetryNetwork) {
+                this.dom.btnRetryNetwork.disabled = false;
+                this.dom.btnRetryNetwork.textContent = "Retry Connection";
+            }
+            if (online) {
+                this.showOfflineBlocker(false);
+                window.location.reload();
+            } else {
+                this.showOfflineBlocker(true, "Still offline. Please check your Wi-Fi or mobile data.");
+            }
+        });
+
+        this.dom.btnCloseOfflineApp?.addEventListener('click', () => {
+            try {
+                window.close();
+            } catch (err) {}
+            this.showOfflineBlocker(true, "Please close this window or app manually and reconnect to the internet.");
+        });
+
+                  this.dom.logoutBtn?.addEventListener('click', async () => {
             this.exitSimulation();
+            this.stopSuspensionCountdown();
+            await this.endUserSessionOnLogout();
+            if (this.adminControls) {
+                await this.adminControls.cleanupOnLogout();
+                this.adminControls = null;
+            }
             await signOut(auth);
             this.resetToAuthView();
         });
 
-        // Admin Sidebar Drawer
-        this.dom.adminHamburgerBtn?.addEventListener('click', () => {
-            this.dom.adminNavDrawerOverlay?.classList.remove('hidden');
+        // Suspended Screen Three-Dot Menu (Logout Only) & Expired Retry
+        this.dom.suspendedMenuBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.dom.suspendedDropdownMenu?.classList.toggle('hidden');
         });
-        this.dom.btnCloseAdminDrawer?.addEventListener('click', () => {
-            this.dom.adminNavDrawerOverlay?.classList.add('hidden');
+
+        this.dom.btnSuspendedLogout?.addEventListener('click', async () => {
+            this.stopSuspensionCountdown();
+            this.dom.suspendedDropdownMenu?.classList.add('hidden');
+            await signOut(auth);
+            this.resetToAuthView();
         });
-        this.dom.adminNavDrawerOverlay?.addEventListener('click', (e) => {
-            if (e.target === this.dom.adminNavDrawerOverlay) {
-                this.dom.adminNavDrawerOverlay.classList.add('hidden');
+
+        this.dom.btnSuspendedRetryLogin?.addEventListener('click', async () => {
+            this.stopSuspensionCountdown();
+            if (this.currentUser) {
+                await this.resolveRoleAndRoute(this.currentUser);
+            } else {
+                this.resetToAuthView();
             }
         });
 
-        this.dom.btnAdminNavUsers?.addEventListener('click', () => {
-            this.switchAdminSection('users');
-            this.dom.adminNavDrawerOverlay?.classList.add('hidden');
-        });
 
-        this.dom.btnAdminNavAccessLab?.addEventListener('click', () => {
-            this.switchAdminSection('lab');
-            this.dom.adminNavDrawerOverlay?.classList.add('hidden');
-        });
-
-        // Admin Tabs
-        this.dom.adminTabs?.forEach(btn => {
-            btn.addEventListener('click', () => {
-                const targetId = btn.dataset.tab;
-                this.dom.adminTabs.forEach(b => b.classList.remove('active'));
-                this.dom.adminTabContents.forEach(c => {
-                    c.classList.remove('active');
-                    c.classList.add('hidden');
-                });
-                btn.classList.add('active');
-                const targetEl = document.getElementById(targetId);
-                if (targetEl) {
-                    targetEl.classList.remove('hidden');
-                    targetEl.classList.add('active');
-                }
-            });
-        });
-
-        // Admin Standard Selectors
-        this.dom.adminClassSelector?.addEventListener('change', () => {
-            this.loadExperimentsForClass(this.dom.adminClassSelector.value);
-        });
-
-        this.dom.adminLabClassSelector?.addEventListener('change', () => {
-            this.showAdminLabSubjectsView();
-        });
-
-        this.dom.btnAdminBackToSubjects?.addEventListener('click', () => {
-            this.showAdminLabSubjectsView();
-        });
-
-        // Registration Modals
-        this.dom.openRegisterTeacherModalBtn?.addEventListener('click', async () => {
-            this.dom.modalRegisterTeacher?.classList.remove('hidden');
-            await this.prepareNextUserId("teacher", "teacherRegUserId", "DIGI-T");
-        });
-
-        this.dom.openRegisterStudentModalBtn?.addEventListener('click', async () => {
-            this.dom.modalRegisterStudent?.classList.remove('hidden');
-            await this.prepareNextUserId("student", "studentRegUserId", "DIGI-S");
-        });
-
+        // Shared modal close handler (Admin events are bound inside admincontrols.js)
         this.dom.modalCloseButtons?.forEach(btn => {
             btn.addEventListener('click', () => {
                 const modalId = btn.dataset.modal;
@@ -534,15 +1258,6 @@ class DigiLabApp {
             });
         });
 
-        this.dom.formRegisterTeacher?.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            await this.handleCreateTeacher();
-        });
-
-        this.dom.formRegisterStudent?.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            await this.handleCreateStudent();
-        });
 
         // Teacher Tabs & Selector
         this.dom.teacherTabs?.forEach(btn => {
@@ -573,7 +1288,9 @@ class DigiLabApp {
             this.showStudentSubjectsView();
         });
 
-                // Simulation Controls & Workspace Events
+                       // Simulation Controls & Workspace Events
+        this.dom.btnMode2D?.addEventListener('click', () => this.switchRenderMode('2d'));
+        this.dom.btnMode3D?.addEventListener('click', () => this.switchRenderMode('3d'));
         this.dom.btnExitSimulation?.addEventListener('click', () => this.handleSimExitButton());
         this.dom.btnResetSimulation?.addEventListener('click', () => {
             if (this.uiManager) this.uiManager.reset();
@@ -679,7 +1396,7 @@ class DigiLabApp {
         if (span) span.textContent = isLoading ? "Verifying..." : "Authenticate";
     }
 
-    showAuthError(message) {
+       showAuthError(message) {
         if (!this.dom.authErrorMessage) return;
         if (!message) {
             this.dom.authErrorMessage.classList.add('hidden');
@@ -689,6 +1406,82 @@ class DigiLabApp {
             this.dom.authErrorMessage.textContent = message;
         }
     }
+
+    /**
+     * Switches between the primary Sign In form and the Password Reset box.
+     */
+    toggleForgotPasswordBox(showReset) {
+        if (!this.dom.forgotPasswordBox || !this.dom.loginForm) return;
+        this.showAuthError(null);
+        this.showResetStatus(null, false);
+
+        if (showReset) {
+            this.dom.loginForm.classList.add('hidden');
+            this.dom.forgotPasswordBox.classList.remove('hidden');
+            const currentId = this.dom.loginIdentifier?.value.trim() || '';
+            if (currentId.includes('@') && this.dom.resetEmailInput) {
+                this.dom.resetEmailInput.value = currentId;
+            }
+            this.dom.resetEmailInput?.focus();
+        } else {
+            this.dom.forgotPasswordBox.classList.add('hidden');
+            this.dom.loginForm.classList.remove('hidden');
+        }
+    }
+
+    showResetStatus(message, isSuccess = false) {
+        const el = this.dom.resetStatusMessage;
+        if (!el) return;
+        if (!message) {
+            el.classList.add('hidden');
+            el.textContent = '';
+            return;
+        }
+        el.className = isSuccess ? 'form-success' : 'form-error';
+        el.textContent = message;
+        el.classList.remove('hidden');
+    }
+
+    /**
+     * Sends a Firebase password reset email from the login screen.
+     */
+    async handleForgotPasswordSubmit() {
+        const email = this.dom.resetEmailInput?.value.trim() || '';
+        this.showResetStatus(null);
+
+        if (!email || !email.includes('@')) {
+            this.showResetStatus("Please enter a valid registered email address.", false);
+            return;
+        }
+
+        if (this.dom.btnSendResetLink) {
+            this.dom.btnSendResetLink.disabled = true;
+            this.dom.btnSendResetLink.textContent = "Sending...";
+        }
+
+        try {
+            await sendPasswordResetEmail(auth, email);
+            this.showResetStatus(
+                "Password reset link sent! Please check your inbox and spam folder.",
+                true
+            );
+            this.triggerHaptic(14);
+        } catch (err) {
+            let msg = "Unable to send reset link. Please verify the email address.";
+            if (err.code === 'auth/invalid-email') {
+                msg = "Invalid email address format.";
+            } else if (err.code === 'auth/too-many-requests') {
+                msg = "Too many requests. Please wait a few minutes and try again.";
+            }
+            this.showResetStatus(msg, false);
+        } finally {
+            if (this.dom.btnSendResetLink) {
+                this.dom.btnSendResetLink.disabled = false;
+                this.dom.btnSendResetLink.textContent = "Send Reset Link";
+            }
+        }
+    }
+
 
     initAuthListener() {
         onAuthStateChanged(auth, async (user) => {
@@ -705,6 +1498,32 @@ class DigiLabApp {
         });
     }
 
+           /**
+     * Dynamically imports and initializes the isolated AdminControlsManager module.
+     * Must only be invoked after verifying SUPER_ADMIN_UID or role === 'admin'.
+     */
+    async mountAdminControls() {
+        if (!this.isAdminUser()) {
+            console.warn("Blocked unauthorized attempt to load admincontrols.js");
+            return;
+        }
+        try {
+            if (!this.adminControls) {
+                const { AdminControlsManager } = await import("./admincontrols.js");
+                this.adminControls = new AdminControlsManager(this);
+            }
+            this.adminControls.init();
+              } catch (err) {
+            console.error("Failed to dynamically load admincontrols.js:", err);
+            await showNativeAlert(
+                "Module Load Error",
+                "Unable to initialize Admin Panel module: " + err.message,
+                "danger"
+            );
+        }
+
+    }
+
     async resolveRoleAndRoute(user) {
         if (user.uid === SUPER_ADMIN_UID) {
             this.userRole = 'super_admin';
@@ -712,12 +1531,12 @@ class DigiLabApp {
             this.renderRoleBadge("SUPER ADMIN", "Administrator");
             this.dom.adminHamburgerBtn?.classList.remove('hidden');
             this.switchView(this.dom.adminView);
-            this.switchAdminSection('users');
-            this.loadExperimentsForClass(this.dom.adminClassSelector?.value || "10");
-            this.loadTeachersDirectory();
-            this.loadStudentsDirectory();
+            this.startUserSession(user, this.userData, 'super_admin');
+            await this.mountAdminControls();
             return;
         }
+
+
 
         try {
             const userSnap = await getDoc(doc(db, "users", user.uid));
@@ -730,28 +1549,35 @@ class DigiLabApp {
             const data = userSnap.data();
             this.userData = data;
 
-            if (data.status === 'blocked' || data.isBlocked === true) {
+                       if (data.status === 'blocked' || data.isBlocked === true) {
                 await signOut(auth);
-                this.showAuthError("Account has been suspended by administration.");
+                this.showAuthError("Account has been blocked by administration.");
                 return;
             }
 
-            if (data.role === 'admin') {
+            // Enforce timed account suspension with live countdown screen
+            const suspendedUntilMs = Number(data.suspendedUntil || 0);
+            if (data.status === 'suspended' && suspendedUntilMs > Date.now()) {
+                this.showSuspendedScreen(suspendedUntilMs);
+                return;
+            }
+
+
+                                 if (data.role === 'admin') {
                 this.userRole = 'admin';
                 this.renderRoleBadge("ADMIN", data.name || "Administrator");
                 this.dom.adminHamburgerBtn?.classList.remove('hidden');
                 this.switchView(this.dom.adminView);
-                this.switchAdminSection('users');
-                this.loadExperimentsForClass(this.dom.adminClassSelector?.value || "10");
-                this.loadTeachersDirectory();
-                this.loadStudentsDirectory();
+                this.startUserSession(user, data, 'admin');
+                await this.mountAdminControls();
             } else if (data.role === 'teacher') {
-                this.userRole = 'teacher';
+  this.userRole = 'teacher';
                 this.dom.adminHamburgerBtn?.classList.add('hidden');
                 const classes = data.assignedClasses || [];
                 this.dom.teacherAssignedDisplay.textContent = `Assigned Classes: ${classes.join(', ') || 'None'}`;
                 this.renderRoleBadge("TEACHER", data.name || "Faculty");
                 this.switchView(this.dom.teacherView);
+                this.startUserSession(user, data, 'teacher');
                 this.populateTeacherClasses(classes);
             } else if (data.role === 'student') {
                 this.userRole = 'student';
@@ -760,8 +1586,10 @@ class DigiLabApp {
                 this.dom.studentClassDisplay.textContent = `Class ${std}`;
                 this.renderRoleBadge("STUDENT", data.name || "Student");
                 this.switchView(this.dom.studentView);
+                this.startUserSession(user, data, 'student');
                 this.showStudentSubjectsView();
             } else {
+
                 await signOut(auth);
                 this.showAuthError("Unauthorized profile role detected.");
             }
@@ -778,13 +1606,79 @@ class DigiLabApp {
         this.dom.userProfileBadge?.classList.remove('hidden');
     }
 
-    switchView(targetViewElement) {
-        [this.dom.authSection, this.dom.adminView, this.dom.teacherView, this.dom.studentView, this.dom.simWorkspaceView]
-            .forEach(view => {
-                if (!view) return;
-                view.classList.remove('active');
-                view.classList.add('hidden');
+       /**
+     * Displays the full-screen Account Suspended page with a live countdown timer
+     * and exact expiry timestamp.
+     */
+    showSuspendedScreen(suspendedUntilMs) {
+        this.stopSuspensionCountdown();
+        this.dom.userProfileBadge?.classList.add('hidden');
+        this.dom.adminHamburgerBtn?.classList.add('hidden');
+        this.dom.suspendedDropdownMenu?.classList.add('hidden');
+        this.dom.btnSuspendedRetryLogin?.classList.add('hidden');
+
+        if (this.dom.suspendedUntilDisplay) {
+            const expiryDate = new Date(suspendedUntilMs);
+            const dateStr = expiryDate.toLocaleDateString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
             });
+            const timeStr = expiryDate.toLocaleTimeString('en-IN', {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true
+            });
+            this.dom.suspendedUntilDisplay.textContent = `${dateStr} • ${timeStr}`;
+        }
+
+        const updateTimer = () => {
+            const remainingMs = suspendedUntilMs - Date.now();
+            if (remainingMs <= 0) {
+                this.stopSuspensionCountdown();
+                if (this.dom.suspendedCountdownTimer) {
+                    this.dom.suspendedCountdownTimer.textContent = "Suspension Expired";
+                }
+                this.dom.btnSuspendedRetryLogin?.classList.remove('hidden');
+                return;
+            }
+
+            const totalSeconds = Math.floor(remainingMs / 1000);
+            const days = Math.floor(totalSeconds / 86400);
+            const hours = Math.floor((totalSeconds % 86400) / 3600);
+            const mins = Math.floor((totalSeconds % 3600) / 60);
+            const secs = totalSeconds % 60;
+
+            if (this.dom.suspendedCountdownTimer) {
+                this.dom.suspendedCountdownTimer.textContent = `${days} Days ${hours} Hours ${mins} Mins ${secs} Sec`;
+            }
+        };
+
+        updateTimer();
+        this.suspensionTimerId = setInterval(updateTimer, 1000);
+        this.switchView(this.dom.suspendedAccountView);
+    }
+
+    stopSuspensionCountdown() {
+        if (this.suspensionTimerId) {
+            clearInterval(this.suspensionTimerId);
+            this.suspensionTimerId = null;
+        }
+    }
+
+    switchView(targetViewElement) {
+        [
+            this.dom.authSection,
+            this.dom.adminView,
+            this.dom.teacherView,
+            this.dom.studentView,
+            this.dom.simWorkspaceView,
+            this.dom.suspendedAccountView
+        ].forEach(view => {
+            if (!view) return;
+            view.classList.remove('active');
+            view.classList.add('hidden');
+        });
 
         if (targetViewElement) {
             targetViewElement.classList.remove('hidden');
@@ -792,14 +1686,20 @@ class DigiLabApp {
         }
     }
 
-    resetToAuthView() {
+     resetToAuthView() {
+        this.stopSuspensionCountdown();
+        this.stopSessionHeartbeat();
         this.dom.userProfileBadge?.classList.add('hidden');
         this.dom.adminHamburgerBtn?.classList.add('hidden');
         if (this.dom.loginIdentifier) this.dom.loginIdentifier.value = '';
         if (this.dom.loginPassword) this.dom.loginPassword.value = '';
+        this.toggleForgotPasswordBox(false);
         this.setButtonLoading(false);
         this.switchView(this.dom.authSection);
     }
+
+
+
 
     hideLoader() {
         if (!this.dom.loadingOverlay) return;
@@ -831,6 +1731,38 @@ class DigiLabApp {
     }
 
 
+        /**
+     * Builds the default password pattern: first 5 uppercase letters of name + "-" + 10-digit phone.
+     * Example: "Ammar Shaikh", "9326413621" -> "AMMAR-9326413621"
+     */
+    generateDefaultPassword(rawName, rawPhone) {
+        const cleanName = (rawName || '').replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 5);
+        const cleanPhone = (rawPhone || '').replace(/\D/g, '').slice(0, 10);
+        if (!cleanName && !cleanPhone) return '';
+        if (!cleanPhone) return cleanName;
+        if (!cleanName) return cleanPhone;
+        return `${cleanName}-${cleanPhone}`;
+    }
+
+    /**
+     * Auto-populates the default password field unless admin manually edited it.
+     */
+    syncAutoPassword(role) {
+        if (role === 'teacher') {
+            if (this.teacherPasswordManuallyEdited || !this.dom.teacherRegPassword) return;
+            this.dom.teacherRegPassword.value = this.generateDefaultPassword(
+                this.dom.teacherRegName?.value,
+                this.dom.teacherRegPhone?.value
+            );
+        } else if (role === 'student') {
+            if (this.studentPasswordManuallyEdited || !this.dom.studentRegPassword) return;
+            this.dom.studentRegPassword.value = this.generateDefaultPassword(
+                this.dom.studentRegName?.value,
+                this.dom.studentRegPhone?.value
+            );
+        }
+    }
+
     async prepareNextUserId(role, targetInputId, prefix) {
         const input = document.getElementById(targetInputId);
         if (!input) return;
@@ -843,6 +1775,7 @@ class DigiLabApp {
             input.value = `${prefix}01`;
         }
     }
+
 
     async handleCreateTeacher() {
         const userId = document.getElementById('teacherRegUserId').value.trim();
@@ -915,6 +1848,154 @@ class DigiLabApp {
         }
     }
 
+       /**
+     * Opens the unified Edit User modal populated with the selected user's Firestore data.
+     */
+    openEditUserModal(uid, userData) {
+        if (!this.dom.modalEditUser) return;
+        const role = userData.role === 'teacher' ? 'teacher' : 'student';
+
+        this.dom.editUserError?.classList.add('hidden');
+        this.dom.editUserUid.value = uid;
+        this.dom.editUserRole.value = role;
+        this.dom.editUserIdDisplay.value = userData.userId || '-';
+        this.dom.editUserPhone.value = userData.phone || '';
+        this.dom.editUserName.value = userData.name || '';
+        this.dom.editUserEmail.value = userData.email || '';
+
+        if (this.dom.editUserModalTitle) {
+            this.dom.editUserModalTitle.textContent = role === 'teacher'
+                ? 'Edit Faculty Profile'
+                : 'Edit Student Profile';
+        }
+
+        if (role === 'teacher') {
+            this.dom.editStudentClassGroup?.classList.add('hidden');
+            this.dom.editTeacherClassesGroup?.classList.remove('hidden');
+            const assigned = (userData.assignedClasses || []).map(String);
+            document.querySelectorAll('input[name="editAssignedClass"]').forEach(cb => {
+                cb.checked = assigned.includes(String(cb.value));
+            });
+        } else {
+            this.dom.editTeacherClassesGroup?.classList.add('hidden');
+            this.dom.editStudentClassGroup?.classList.remove('hidden');
+            if (this.dom.editStudentClassSelect) {
+                this.dom.editStudentClassSelect.value = String(userData.standard || '10');
+            }
+        }
+
+        this.dom.modalEditUser.classList.remove('hidden');
+        this.triggerHaptic(10);
+    }
+
+    /**
+     * Persists updated user details (name, phone, standard/assignedClasses) to Firestore.
+     */
+    async handleSaveEditedUser() {
+        const uid = this.dom.editUserUid?.value;
+        const role = this.dom.editUserRole?.value;
+        const name = this.dom.editUserName?.value.trim() || '';
+        const phone = this.dom.editUserPhone?.value.trim() || '';
+
+        this.dom.editUserError?.classList.add('hidden');
+        if (!uid || !name || !phone) {
+            if (this.dom.editUserError) {
+                this.dom.editUserError.textContent = "Please fill in all required fields.";
+                this.dom.editUserError.classList.remove('hidden');
+            }
+            return;
+        }
+
+        const updatePayload = {
+            name,
+            phone,
+            updatedAt: new Date().toISOString()
+        };
+
+        if (role === 'teacher') {
+            const assigned = Array.from(document.querySelectorAll('input[name="editAssignedClass"]:checked'))
+                .map(cb => cb.value);
+            if (assigned.length === 0) {
+                if (this.dom.editUserError) {
+                    this.dom.editUserError.textContent = "Please assign at least one class.";
+                    this.dom.editUserError.classList.remove('hidden');
+                }
+                return;
+            }
+            updatePayload.assignedClasses = assigned;
+        } else {
+            updatePayload.standard = String(this.dom.editStudentClassSelect?.value || '10');
+        }
+
+        try {
+            if (this.dom.btnSubmitEditUser) {
+                this.dom.btnSubmitEditUser.disabled = true;
+                this.dom.btnSubmitEditUser.textContent = "Saving...";
+            }
+            await updateDoc(doc(db, "users", uid), updatePayload);
+            this.dom.modalEditUser?.classList.add('hidden');
+            this.triggerHaptic(14);
+            if (role === 'teacher') {
+                this.loadTeachersDirectory();
+            } else {
+                this.loadStudentsDirectory();
+            }
+        } catch (err) {
+            if (this.dom.editUserError) {
+                this.dom.editUserError.textContent = "Update failed: " + err.message;
+                this.dom.editUserError.classList.remove('hidden');
+            }
+        } finally {
+            if (this.dom.btnSubmitEditUser) {
+                this.dom.btnSubmitEditUser.disabled = false;
+                this.dom.btnSubmitEditUser.textContent = "Save Changes";
+            }
+        }
+    }
+
+    /**
+     * Triggers Firebase Auth password reset email for a specific user from Admin Panel.
+     */
+    async sendUserPasswordReset(email, displayName) {
+        if (!email) {
+            alert("No email address found for this user.");
+            return;
+        }
+        const confirmed = window.confirm(`Send a password reset link to ${displayName} (${email})?`);
+        if (!confirmed) return;
+
+        try {
+            await sendPasswordResetEmail(auth, email);
+            this.triggerHaptic(14);
+            alert(`Password reset link sent to ${email}.`);
+        } catch (err) {
+            alert("Failed to send reset link: " + err.message);
+        }
+    }
+
+    /**
+     * Removes a user's Firestore profile document (immediately blocking app access).
+     * Note: Deleting the underlying Firebase Auth account requires a backend Admin SDK.
+     */
+    async handleDeleteUserProfile(uid, role, displayName) {
+        const confirmed = window.confirm(
+            `Delete ${displayName}'s profile from DIGILAB?\n\nThey will no longer be able to sign in.`
+        );
+        if (!confirmed) return;
+
+        try {
+            await deleteDoc(doc(db, "users", uid));
+            this.triggerHaptic(18);
+            if (role === 'teacher') {
+                this.loadTeachersDirectory();
+            } else {
+                this.loadStudentsDirectory();
+            }
+        } catch (err) {
+            alert("Failed to delete user profile: " + err.message);
+        }
+    }
+
     async loadTeachersDirectory() {
         if (!this.dom.teachersTableBody) return;
         try {
@@ -934,18 +2015,87 @@ class DigiLabApp {
                     <td>${t.email || '-'}</td>
                     <td>${(t.assignedClasses || []).join(', ')}</td>
                     <td><span class="${isBlocked ? 'badge-super-admin' : 'badge-student'}">${isBlocked ? 'BLOCKED' : 'ACTIVE'}</span></td>
-                    <td><button class="btn-breadcrumb btn-toggle-user">${isBlocked ? 'Unblock' : 'Block'}</button></td>
+                    <td>
+                        <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                            <button type="button" class="btn-edit-row btn-edit-user">Edit</button>
+                            <button type="button" class="btn-reset-row btn-reset-user">Reset</button>
+                            <button type="button" class="btn-breadcrumb btn-toggle-user">${isBlocked ? 'Unblock' : 'Block'}</button>
+                            <button type="button" class="btn-delete-row btn-delete-user">Delete</button>
+                        </div>
+                    </td>
                 `;
+
+                tr.querySelector('.btn-edit-user').addEventListener('click', () => {
+                    this.openEditUserModal(docSnap.id, t);
+                });
+                tr.querySelector('.btn-reset-user').addEventListener('click', () => {
+                    this.sendUserPasswordReset(t.email, t.name || 'Faculty');
+                });
                 tr.querySelector('.btn-toggle-user').addEventListener('click', async () => {
                     await updateDoc(doc(db, "users", docSnap.id), { status: isBlocked ? 'active' : 'blocked' });
                     this.loadTeachersDirectory();
                 });
+                tr.querySelector('.btn-delete-user').addEventListener('click', () => {
+                    this.handleDeleteUserProfile(docSnap.id, 'teacher', t.name || 'this faculty member');
+                });
+
                 this.dom.teachersTableBody.appendChild(tr);
             });
         } catch (err) {
             console.warn("Teachers directory load warning:", err);
         }
     }
+
+    async loadStudentsDirectory() {
+        if (!this.dom.studentsTableBody) return;
+        try {
+            const snap = await getDocs(query(collection(db, "users"), where("role", "==", "student")));
+            this.dom.studentsTableBody.innerHTML = '';
+            if (snap.empty) {
+                this.dom.studentsTableBody.innerHTML = `<tr><td colspan="6" class="text-center">No students enrolled yet.</td></tr>`;
+                return;
+            }
+            snap.forEach(docSnap => {
+                const s = docSnap.data();
+                const isBlocked = s.status === 'blocked';
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><code>${s.userId || '-'}</code></td>
+                    <td><strong>${s.name || '-'}</strong></td>
+                    <td>Class ${s.standard || '-'}</td>
+                    <td>${s.phone || '-'}</td>
+                    <td><span class="${isBlocked ? 'badge-super-admin' : 'badge-student'}">${isBlocked ? 'BLOCKED' : 'ACTIVE'}</span></td>
+                    <td>
+                        <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                            <button type="button" class="btn-edit-row btn-edit-user">Edit</button>
+                            <button type="button" class="btn-reset-row btn-reset-user">Reset</button>
+                            <button type="button" class="btn-breadcrumb btn-toggle-user">${isBlocked ? 'Unblock' : 'Block'}</button>
+                            <button type="button" class="btn-delete-row btn-delete-user">Delete</button>
+                        </div>
+                    </td>
+                `;
+
+                tr.querySelector('.btn-edit-user').addEventListener('click', () => {
+                    this.openEditUserModal(docSnap.id, s);
+                });
+                tr.querySelector('.btn-reset-user').addEventListener('click', () => {
+                    this.sendUserPasswordReset(s.email, s.name || 'Student');
+                });
+                tr.querySelector('.btn-toggle-user').addEventListener('click', async () => {
+                    await updateDoc(doc(db, "users", docSnap.id), { status: isBlocked ? 'active' : 'blocked' });
+                    this.loadStudentsDirectory();
+                });
+                tr.querySelector('.btn-delete-user').addEventListener('click', () => {
+                    this.handleDeleteUserProfile(docSnap.id, 'student', s.name || 'this student');
+                });
+
+                this.dom.studentsTableBody.appendChild(tr);
+            });
+        } catch (err) {
+            console.warn("Students directory load warning:", err);
+        }
+    }
+
 
     async loadStudentsDirectory() {
         if (!this.dom.studentsTableBody) return;
@@ -979,35 +2129,85 @@ class DigiLabApp {
         }
     }
 
-    async loadExperimentsForClass(classNum) {
+        async loadExperimentsForClass(classNum) {
         if (!this.dom.experimentsTableBody) return;
-        this.dom.experimentsTableBody.innerHTML = `<tr><td colspan="4" class="text-center">Loading registry records...</td></tr>`;
+        this.dom.experimentsTableBody.innerHTML = `<tr><td colspan="6" class="text-center">Loading registry records...</td></tr>`;
 
         try {
-            const actualExps = this.registeredCatalog.filter(e => e.standard === classNum.toString());
-            if (actualExps.length === 0) {
-                this.dom.experimentsTableBody.innerHTML = `<tr><td colspan="4" class="text-center">No compiled modules for Standard ${classNum}.</td></tr>`;
-                return;
+            const docSnap = await getDoc(doc(db, "lab_controls", `class_${classNum}`));
+            const docData = docSnap.exists() ? docSnap.data() : {};
+            const dbData = docData.experiments || {};
+            const isExamLocked = docData.examLock === true;
+
+            this.adminCachedClassControls = {
+                classNum: classNum.toString(),
+                examLock: isExamLocked,
+                experiments: dbData
+            };
+
+            if (this.dom.adminExamLockToggle) {
+                this.dom.adminExamLockToggle.checked = isExamLocked;
+            }
+            if (this.dom.adminExamLockBar) {
+                this.dom.adminExamLockBar.classList.toggle('is-locked', isExamLocked);
             }
 
-            const docSnap = await getDoc(doc(db, "lab_controls", `class_${classNum}`));
-            const dbData = docSnap.exists() ? (docSnap.data().experiments || {}) : {};
-            this.renderExperimentsTable(classNum, actualExps, dbData, this.dom.experimentsTableBody);
+            this.renderFilteredAdminExperiments();
         } catch (err) {
-            this.dom.experimentsTableBody.innerHTML = `<tr><td colspan="4" class="text-center">Failed to fetch controls.</td></tr>`;
+            console.error("loadExperimentsForClass error:", err);
+            const reason = err?.code || err?.message || "Unknown error";
+            this.dom.experimentsTableBody.innerHTML = `<tr><td colspan="6" class="text-center" style="color:var(--accent-red);">Failed to fetch controls: ${reason}</td></tr>`;
         }
     }
 
-    renderExperimentsTable(classNum, expList, dbData, targetTbody) {
+    renderFilteredAdminExperiments() {
+        if (!this.dom.experimentsTableBody) return;
+        const classNum = this.dom.adminClassSelector?.value || "10";
+        const allForClass = this.registeredCatalog.filter(e => e.standard === classNum.toString());
+
+        const filtered = allForClass.filter(exp => {
+            const matchesSubject =
+                this.adminExpSubjectFilter === 'all' ||
+                this.isSubjectMatch(exp.subject, this.adminExpSubjectFilter);
+            const q = this.adminExpSearchQuery;
+            const matchesQuery =
+                !q ||
+                exp.title.toLowerCase().includes(q) ||
+                exp.id.toLowerCase().includes(q) ||
+                exp.subject.toLowerCase().includes(q);
+            return matchesSubject && matchesQuery;
+        });
+
+        if (this.dom.adminExpCountBadge) {
+            this.dom.adminExpCountBadge.textContent = `${filtered.length} ${filtered.length === 1 ? 'Module' : 'Modules'}`;
+        }
+
+        if (filtered.length === 0) {
+            const emptyMsg = allForClass.length === 0
+                ? `No compiled modules for Standard ${classNum}.`
+                : `No experiments match your current search/filter.`;
+            this.dom.experimentsTableBody.innerHTML = `<tr><td colspan="6" class="text-center">${emptyMsg}</td></tr>`;
+            return;
+        }
+
+        const dbData = this.adminCachedClassControls?.experiments || {};
+        this.renderExperimentsTable(classNum, filtered, dbData, this.dom.experimentsTableBody, true);
+    }
+
+    renderExperimentsTable(classNum, expList, dbData, targetTbody, isAdminTable = false) {
         targetTbody.innerHTML = '';
 
-        expList.forEach(exp => {
-            const remote = dbData[exp.id] || { statusMode: 'unlocked' };
-            let currentMode = remote.statusMode || 'unlocked';
+                expList.forEach(exp => {
+            const remote = dbData[exp.id] || { statusMode: 'hidden' };
+            let currentMode = remote.statusMode || 'hidden';
             if (!remote.statusMode) {
                 if (remote.isAvailable === false) currentMode = 'hidden';
                 else if (remote.isLocked === true) currentMode = 'locked';
             }
+
+
+            const defaultView = remote.defaultView === '3d' ? '3d' : '2d';
+            const langPolicy = ['both', 'en', 'ur'].includes(remote.langPolicy) ? remote.langPolicy : 'both';
 
             const modeBadgeHtml = currentMode === 'unlocked'
                 ? `<span class="badge-student">UNLOCKED</span>`
@@ -1015,71 +2215,187 @@ class DigiLabApp {
                 ? `<span class="badge-super-admin">LOCKED</span>`
                 : `<span class="badge-teacher">HIDDEN</span>`;
 
+            const extraAdminColsHtml = isAdminTable ? `
+                <td>
+                    <div class="custom-select-wrapper row-view-select-wrap">
+                        <input type="hidden" value="${defaultView}">
+                        <div class="custom-select-trigger compact-trigger">
+                            <span>${defaultView.toUpperCase()} View</span>
+                        </div>
+                        <div class="custom-select-options hidden">
+                            <div class="custom-option ${defaultView === '2d' ? 'selected' : ''}" data-value="2d">2D View</div>
+                            <div class="custom-option ${defaultView === '3d' ? 'selected' : ''}" data-value="3d">3D View</div>
+                        </div>
+                    </div>
+                </td>
+                <td>
+                    <div class="custom-select-wrapper row-lang-select-wrap">
+                        <input type="hidden" value="${langPolicy}">
+                        <div class="custom-select-trigger compact-trigger">
+                            <span>${langPolicy === 'both' ? 'EN + UR' : langPolicy === 'en' ? 'EN Only' : 'UR Only'}</span>
+                        </div>
+                        <div class="custom-select-options hidden">
+                            <div class="custom-option ${langPolicy === 'both' ? 'selected' : ''}" data-value="both">EN + UR</div>
+                            <div class="custom-option ${langPolicy === 'en' ? 'selected' : ''}" data-value="en">EN Only</div>
+                            <div class="custom-option ${langPolicy === 'ur' ? 'selected' : ''}" data-value="ur">UR Only</div>
+                        </div>
+                    </div>
+                </td>
+            ` : '';
+
+                      // Hide the Experiment Key column only in the Admin table (Teacher table keeps it)
+            const expKeyCellHtml = isAdminTable
+                ? ''
+                : `<td><code style="font-size:0.78rem;">${exp.id}</code></td>`;
             const row = document.createElement('tr');
             row.innerHTML = `
-                <td><code style="font-size:0.78rem;">${exp.id}</code></td>
+                ${expKeyCellHtml}
                 <td><strong style="font-size:0.85rem;">${exp.title}</strong> <small style="color:var(--text-muted);font-size:0.75rem;">(${exp.subject})</small></td>
-                <td>
+      <td>
                     <div class="custom-select-wrapper row-mode-select-wrap" style="width:180px;">
                         <input type="hidden" value="${currentMode}">
                         <div class="custom-select-trigger compact-trigger">
                             <span>${currentMode === 'unlocked' ? 'Visible & Unlocked' : currentMode === 'locked' ? 'Visible & Locked' : 'Hidden from Students'}</span>
                         </div>
                         <div class="custom-select-options hidden">
-                            <div class="custom-option" data-value="unlocked">Visible & Unlocked</div>
-                            <div class="custom-option" data-value="locked">Visible & Locked</div>
-                            <div class="custom-option" data-value="hidden">Hidden from Students</div>
+                            <div class="custom-option ${currentMode === 'unlocked' ? 'selected' : ''}" data-value="unlocked">Visible & Unlocked</div>
+                            <div class="custom-option ${currentMode === 'locked' ? 'selected' : ''}" data-value="locked">Visible & Locked</div>
+                            <div class="custom-option ${currentMode === 'hidden' ? 'selected' : ''}" data-value="hidden">Hidden from Students</div>
                         </div>
                     </div>
                 </td>
+                ${extraAdminColsHtml}
                 <td>${modeBadgeHtml}</td>
             `;
 
-            const rowSelect = row.querySelector('.row-mode-select-wrap');
-            const rowTrigger = rowSelect.querySelector('.custom-select-trigger');
-            const rowPanel = rowSelect.querySelector('.custom-select-options');
+            const bindRowDropdown = (selector, onSelect) => {
+                const wrap = row.querySelector(selector);
+                if (!wrap) return;
+                const trigger = wrap.querySelector('.custom-select-trigger');
+                const panel = wrap.querySelector('.custom-select-options');
 
-            rowTrigger.addEventListener('click', (e) => {
-                e.stopPropagation();
-                rowSelect.classList.toggle('open');
-                rowPanel.classList.toggle('hidden');
-            });
-
-            rowPanel.querySelectorAll('.custom-option').forEach(opt => {
-                opt.addEventListener('click', async (e) => {
+                trigger.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    const newMode = opt.dataset.value;
-                    rowTrigger.querySelector('span').textContent = opt.textContent;
-                    rowSelect.classList.remove('open');
-                    rowPanel.classList.add('hidden');
-                    await this.updateExperimentMode(classNum, exp.id, newMode);
-                    if (targetTbody === this.dom.experimentsTableBody) {
-                        this.loadExperimentsForClass(classNum);
-                    } else {
-                        this.loadTeacherExperiments(classNum);
-                    }
+                    document.querySelectorAll('.custom-select-wrapper').forEach(other => {
+                        if (other !== wrap) {
+                            other.classList.remove('open');
+                            other.querySelector('.custom-select-options')?.classList.add('hidden');
+                        }
+                    });
+                    wrap.classList.toggle('open');
+                    panel.classList.toggle('hidden');
                 });
+
+                panel.querySelectorAll('.custom-option').forEach(opt => {
+                    opt.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        const newVal = opt.dataset.value;
+                        trigger.querySelector('span').textContent = opt.textContent;
+                        wrap.classList.remove('open');
+                        panel.classList.add('hidden');
+                        await onSelect(newVal);
+                    });
+                });
+            };
+
+                       bindRowDropdown('.row-mode-select-wrap', async (newMode) => {
+                await this.updateExperimentMode(classNum, exp.id, newMode);
+                if (isAdminTable && this.adminControls) {
+                    this.adminControls.loadExperimentsForClass(classNum);
+                } else {
+                    this.loadTeacherExperiments(classNum);
+                }
             });
+
+            if (isAdminTable && this.adminControls) {
+                bindRowDropdown('.row-view-select-wrap', async (newView) => {
+                    await this.updateExperimentField(classNum, exp.id, { defaultView: newView });
+                    this.adminControls.loadExperimentsForClass(classNum);
+                });
+
+                bindRowDropdown('.row-lang-select-wrap', async (newLang) => {
+                    await this.updateExperimentField(classNum, exp.id, { langPolicy: newLang });
+                    this.adminControls.loadExperimentsForClass(classNum);
+                });
+            }
+
 
             targetTbody.appendChild(row);
         });
     }
 
     async updateExperimentMode(classNum, expId, mode) {
+        await this.updateExperimentField(classNum, expId, {
+            statusMode: mode,
+            isAvailable: mode !== 'hidden',
+            isLocked: mode === 'locked'
+        });
+    }
+
+    async updateExperimentField(classNum, expId, fieldsObj) {
         try {
             await setDoc(doc(db, "lab_controls", `class_${classNum}`), {
                 standard: classNum.toString(),
                 experiments: {
-                    [expId]: {
-                        statusMode: mode,
-                        isAvailable: mode !== 'hidden',
-                        isLocked: mode === 'locked'
-                    }
+                    [expId]: fieldsObj
                 },
                 updatedAt: new Date().toISOString()
             }, { merge: true });
+            this.triggerHaptic?.(10);
         } catch (err) {
-            alert("Failed to update access status: " + err.message);
+            alert("Failed to update lab control: " + err.message);
+        }
+    }
+
+    async toggleClassExamLock(classNum, isFrozen) {
+        try {
+            await setDoc(doc(db, "lab_controls", `class_${classNum}`), {
+                standard: classNum.toString(),
+                examLock: Boolean(isFrozen),
+                updatedAt: new Date().toISOString()
+            }, { merge: true });
+            this.adminCachedClassControls.examLock = Boolean(isFrozen);
+            if (this.dom.adminExamLockBar) {
+                this.dom.adminExamLockBar.classList.toggle('is-locked', Boolean(isFrozen));
+            }
+            this.triggerHaptic?.(15);
+        } catch (err) {
+            if (this.dom.adminExamLockToggle) {
+                this.dom.adminExamLockToggle.checked = !isFrozen;
+            }
+            alert("Failed to toggle Exam Freeze Mode: " + err.message);
+        }
+    }
+
+    async applyBulkExperimentMode(classNum, mode) {
+        const classExps = this.registeredCatalog.filter(e => e.standard === classNum.toString());
+        if (classExps.length === 0) return;
+
+        const label = mode === 'unlocked' ? 'UNLOCK' : mode === 'locked' ? 'LOCK' : 'HIDE';
+        const confirmed = window.confirm(
+            `Are you sure you want to ${label} all ${classExps.length} experiment(s) for Class ${classNum}?`
+        );
+        if (!confirmed) return;
+
+        const experimentsPatch = {};
+        classExps.forEach(exp => {
+            experimentsPatch[exp.id] = {
+                statusMode: mode,
+                isAvailable: mode !== 'hidden',
+                isLocked: mode === 'locked'
+            };
+        });
+
+        try {
+            await setDoc(doc(db, "lab_controls", `class_${classNum}`), {
+                standard: classNum.toString(),
+                experiments: experimentsPatch,
+                updatedAt: new Date().toISOString()
+            }, { merge: true });
+            this.triggerHaptic?.(18);
+            this.loadExperimentsForClass(classNum);
+        } catch (err) {
+            alert("Bulk action failed: " + err.message);
         }
     }
 
@@ -1218,17 +2534,24 @@ class DigiLabApp {
         this.loadTeacherStudents(firstCls);
     }
 
-    async loadTeacherExperiments(classNum) {
+        async loadTeacherExperiments(classNum) {
         if (!classNum || !this.dom.teacherExperimentsTableBody) return;
-        const actualExps = this.registeredCatalog.filter(e => e.standard === classNum.toString());
-        if (actualExps.length === 0) {
-            this.dom.teacherExperimentsTableBody.innerHTML = `<tr><td colspan="4" class="text-center">No compiled modules for Standard ${classNum}.</td></tr>`;
-            return;
+        try {
+            const actualExps = this.registeredCatalog.filter(e => e.standard === classNum.toString());
+            if (actualExps.length === 0) {
+                this.dom.teacherExperimentsTableBody.innerHTML = `<tr><td colspan="4" class="text-center">No compiled modules for Standard ${classNum}.</td></tr>`;
+                return;
+            }
+            const docSnap = await getDoc(doc(db, "lab_controls", `class_${classNum}`));
+            const dbData = docSnap.exists() ? (docSnap.data().experiments || {}) : {};
+            this.renderExperimentsTable(classNum, actualExps, dbData, this.dom.teacherExperimentsTableBody);
+        } catch (err) {
+            console.error("loadTeacherExperiments error:", err);
+            const reason = err?.code || err?.message || "Unknown error";
+            this.dom.teacherExperimentsTableBody.innerHTML = `<tr><td colspan="4" class="text-center" style="color:var(--accent-red);">Failed to fetch controls: ${reason}</td></tr>`;
         }
-        const docSnap = await getDoc(doc(db, "lab_controls", `class_${classNum}`));
-        const dbData = docSnap.exists() ? (docSnap.data().experiments || {}) : {};
-        this.renderExperimentsTable(classNum, actualExps, dbData, this.dom.teacherExperimentsTableBody);
     }
+
 
     async loadTeacherStudents(classNum) {
         if (!classNum || !this.dom.teacherStudentsTableBody) return;
@@ -1334,13 +2657,16 @@ class DigiLabApp {
             return;
         }
 
-        try {
+              try {
             const docSnap = await getDoc(doc(db, "lab_controls", `class_${standard}`));
-            const dbData = docSnap.exists() ? (docSnap.data().experiments || {}) : {};
+            const docData = docSnap.exists() ? docSnap.data() : {};
+            const dbData = docData.experiments || {};
+            const isClassExamLocked = docData.examLock === true;
 
-            matchedCatalogExps.forEach(exp => {
-                const remote = dbData[exp.id] || { statusMode: 'unlocked' };
-                let mode = remote.statusMode || 'unlocked';
+                     matchedCatalogExps.forEach(exp => {
+                // Default to 'hidden' so newly compiled experiments stay invisible until approved
+                const remote = dbData[exp.id] || { statusMode: 'hidden' };
+                let mode = remote.statusMode || 'hidden';
                 if (!remote.statusMode) {
                     if (remote.isAvailable === false) mode = 'hidden';
                     else if (remote.isLocked === true) mode = 'locked';
@@ -1348,13 +2674,18 @@ class DigiLabApp {
 
                 if (mode === 'hidden') return;
 
-                const isLocked = mode === 'locked';
+
+                const isLocked = isClassExamLocked || mode === 'locked';
+                const badgeText = isClassExamLocked
+                    ? 'EXAM FREEZE ACTIVE'
+                    : (mode === 'locked' ? 'RESTRICTED ACCESS' : 'READY TO COMMENCE');
+
                 const card = document.createElement('div');
                 card.className = `experiment-card ${isLocked ? 'locked' : ''}`;
                 card.innerHTML = `
                     <div>
                         <span class="experiment-card-badge ${isLocked ? 'badge-locked' : 'badge-unlocked'}">
-                            ${isLocked ? 'RESTRICTED ACCESS' : 'READY TO COMMENCE'}
+                            ${badgeText}
                         </span>
                         <div class="experiment-card-title">${exp.title}</div>
                         <div class="experiment-card-desc">Standard curriculum simulation apparatus.</div>
@@ -1366,15 +2697,14 @@ class DigiLabApp {
 
                 if (!isLocked) {
                     card.querySelector('.btn-launch-exp').addEventListener('click', () => {
-                        this.launchExperimentSimulation(exp);
+                        this.launchExperimentSimulation(exp, remote.defaultView || null, false, {
+                            langPolicy: remote.langPolicy || 'both'
+                        });
                     });
                 }
                 this.dom.studentExperimentCardsDeck.appendChild(card);
             });
 
-            if (this.dom.studentExperimentCardsDeck.children.length === 0) {
-                this.dom.studentExperimentCardsDeck.innerHTML = `<p>No authorized experiments currently available.</p>`;
-            }
         } catch (err) {
             this.dom.studentExperimentCardsDeck.innerHTML = `<p>Error loading modules: ${err.message}</p>`;
         }
@@ -1384,37 +2714,122 @@ class DigiLabApp {
     // SIMULATION LAUNCHER, POPOVERS & DRAWERS
     // ========================================================
 
-    async launchExperimentSimulation(expConfig) {
-        if (this.dom.practicalLoadingOverlay) {
+      isAdminUser() {
+        return this.userRole === 'super_admin' || this.userRole === 'admin';
+    }
+
+    syncAdminModeSwitcherUI(expConfig, activeMode) {
+        const switcher = this.dom.adminRenderModeSwitcher;
+        if (!switcher) return;
+
+        // Strictly visible ONLY to Admin / Super Admin
+        if (!this.isAdminUser()) {
+            switcher.classList.add('hidden');
+            return;
+        }
+
+        const has2D = Boolean(expConfig?.filePath2D);
+        const has3D = Boolean(expConfig?.filePath3D);
+
+        switcher.classList.remove('hidden');
+
+        if (this.dom.btnMode2D) {
+            this.dom.btnMode2D.disabled = !has2D;
+            this.dom.btnMode2D.classList.toggle('active', activeMode === '2d');
+        }
+        if (this.dom.btnMode3D) {
+            this.dom.btnMode3D.disabled = !has3D;
+            this.dom.btnMode3D.classList.toggle('active', activeMode === '3d');
+        }
+    }
+
+    async switchRenderMode(targetMode) {
+        // Hard security guard against DevTools bypass by teachers or students
+        if (!this.isAdminUser()) {
+            console.warn("Unauthorized render mode switch blocked.");
+            return;
+        }
+        if (!this.activeExpConfig) return;
+
+        const mode = targetMode === '3d' ? '3d' : '2d';
+        if (mode === '2d' && !this.activeExpConfig.filePath2D) return;
+        if (mode === '3d' && !this.activeExpConfig.filePath3D) return;
+        if (mode === this.activeRenderMode && this.activeSimExperiment) return;
+
+        await this.launchExperimentSimulation(this.activeExpConfig, mode, true);
+    }
+
+        async launchExperimentSimulation(expConfig, preferredMode = null, isModeSwitch = false, accessPolicy = null) {
+    if (this.dom.practicalLoadingOverlay) {
             this.dom.practicalLoadingOverlay.classList.remove('hidden');
             this.dom.practicalLoadingOverlay.classList.remove('fade-out');
         }
 
         try {
-            if (!expConfig.isLoaded || !expConfig.instanceClass) {
-                const expModule = await import(expConfig.filePath);
+            // Choose target mode: prefer 2D if available, else 3D, else legacy default
+            let targetMode = preferredMode;
+            if (!targetMode) {
+                if (expConfig.filePath2D) targetMode = '2d';
+                else if (expConfig.filePath3D) targetMode = '3d';
+                else targetMode = 'default';
+            }
+
+            const targetPath =
+                targetMode === '2d' ? expConfig.filePath2D :
+                targetMode === '3d' ? expConfig.filePath3D :
+                expConfig.filePathDefault;
+
+            if (!targetPath) {
+                throw new Error(`No ${targetMode.toUpperCase()} module registered for this experiment.`);
+            }
+
+            if (!expConfig.modules[targetMode]) {
+                const expModule = await import(targetPath);
                 if (!expModule || !expModule.Experiment) {
                     throw new Error("Experiment module structure is invalid.");
                 }
-                expConfig.instanceClass = expModule.Experiment;
-                expConfig.metadata = expModule.metadata || {};
-                expConfig.isLoaded = true;
+                expConfig.modules[targetMode] = {
+                    instanceClass: expModule.Experiment,
+                    metadata: expModule.metadata || {}
+                };
             }
 
-                        document.body.classList.add('in-simulation');
+            const modData = expConfig.modules[targetMode];
+            const meta = modData.metadata;
+            expConfig.metadata = meta;
+
+            // Unmount any previous running experiment cleanly before switching 2D <-> 3D
+            if (this.engine) this.engine.stop();
+            if (this.activeSimExperiment) {
+                this.engine.unmountExperiment();
+                this.activeSimExperiment = null;
+            }
+
+            this.activeExpConfig = expConfig;
+            this.activeRenderMode = targetMode === 'default'
+                ? (meta.mode === '3d' ? '3d' : '2d')
+                : targetMode;
+
+            document.body.classList.add('in-simulation');
             this.switchView(this.dom.simWorkspaceView);
-            this.pushNavRoute('simulation', {
-                expId: expConfig.id,
-                subjectId: this.selectedSubject,
-                subjectTitle: this.selectedSubjectTitle
-            });
 
-            const meta = expConfig.metadata;
-if (this.dom.simExperimentTitle) this.dom.simExperimentTitle.textContent = meta.title || expConfig.title;
-            if (this.dom.simExperimentMeta) this.dom.simExperimentMeta.textContent = `Class ${expConfig.standard} • ${expConfig.subject}`;
+            if (!isModeSwitch) {
+                this.pushNavRoute('simulation', {
+                    expId: expConfig.id,
+                    subjectId: this.selectedSubject,
+                    subjectTitle: this.selectedSubjectTitle
+                });
+            }
 
-            const simInstance = new expConfig.instanceClass(this.dom.simCanvas, this.currentLang);
+            if (this.dom.simExperimentTitle) {
+                this.dom.simExperimentTitle.textContent = meta.title || expConfig.title;
+            }
+
+            this.syncAdminModeSwitcherUI(expConfig, this.activeRenderMode);
+
+            const simInstance = new modData.instanceClass(this.dom.simCanvas, this.currentLang);
             simInstance.metadata = meta;
+            simInstance.renderMode = this.activeRenderMode;
             simInstance.showNote = (title, body) => this.showStageNote(title, body);
             simInstance.hideNote = () => this.hideStageNote();
 
@@ -1422,15 +2837,59 @@ if (this.dom.simExperimentTitle) this.dom.simExperimentTitle.textContent = meta.
             this.hideInstrumentPopover();
             this.hideStageNote();
 
-            if (this.uiManager?.setSheetSnap) {
+            if (!isModeSwitch && this.uiManager?.setSheetSnap) {
                 this.uiManager.setSheetSnap('split');
             }
 
+                      if (!isModeSwitch) {
+                this.activeExpLangPolicy = accessPolicy?.langPolicy || 'both';
+                this.recordSessionExperiment(expConfig, this.activeRenderMode);
+            }
+
+
+            let effectiveLang = this.currentLang;
+            if (this.activeExpLangPolicy === 'en') effectiveLang = 'en';
+            else if (this.activeExpLangPolicy === 'ur') effectiveLang = 'ur';
+
+            if (this.dom.btnLangEN) {
+                this.dom.btnLangEN.classList.toggle('hidden', this.activeExpLangPolicy === 'ur');
+            }
+            if (this.dom.btnLangUR) {
+                this.dom.btnLangUR.classList.toggle('hidden', this.activeExpLangPolicy === 'en');
+            }
+
+                        simInstance.standard = expConfig.standard || simInstance.standard || '10';
+            this.currentLang = effectiveLang;
+            localStorage.setItem('digilab_lang', effectiveLang);
+            this.dom.btnLangEN?.classList.toggle('active', effectiveLang === 'en');
+            this.dom.btnLangUR?.classList.toggle('active', effectiveLang === 'ur');
+
             await this.engine.mountExperiment(simInstance);
-            this.uiManager.render(simInstance);
+            this.uiManager.lang = effectiveLang;
+            if (typeof simInstance.setLanguage === 'function') {
+                simInstance.setLanguage(effectiveLang);
+            }
+
+            if (typeof simInstance.getControls === 'function') {
+                this.uiManager.render(simInstance);
+            } else if (typeof this.uiManager.renderCatalogForClass === 'function') {
+                this.uiManager.currentExperiment = simInstance;
+                this.uiManager.renderCatalogForClass(simInstance.standard, {
+                    lang: effectiveLang,
+                    values: simInstance.state || {},
+                    handlers: {
+                        onChange: (id, val) => {
+                            if (typeof simInstance.onControlChange === 'function') {
+                                simInstance.onControlChange(id, val);
+                            }
+                            this.uiManager.syncFromExperiment();
+                        }
+                    }
+                });
+            }
+
             this.engine.start();
-            this.switchLanguage(this.currentLang);
-        } catch (err) {
+} catch (err) {
             console.error("Secure mount failed:", err);
             alert(`Unable to initialize practical: ${err.message}`);
         } finally {
@@ -1445,7 +2904,11 @@ if (this.dom.simExperimentTitle) this.dom.simExperimentTitle.textContent = meta.
         }
     }
 
-    switchLanguage(lang) {
+
+        switchLanguage(lang) {
+        if (this.activeExpLangPolicy === 'en' && lang !== 'en') return;
+        if (this.activeExpLangPolicy === 'ur' && lang !== 'ur') return;
+
         this.currentLang = lang;
         localStorage.setItem('digilab_lang', lang);
 
@@ -1457,23 +2920,33 @@ if (this.dom.simExperimentTitle) this.dom.simExperimentTitle.textContent = meta.
         }
     }
 
-        toggleLabFullscreen() {
+            toggleLabFullscreen() {
         const enteringFS = !document.body.classList.contains('lab-fullscreen');
         document.body.classList.toggle('lab-fullscreen', enteringFS);
         this.dom.iconEnterFS?.classList.toggle('hidden', enteringFS);
         this.dom.iconExitFS?.classList.toggle('hidden', !enteringFS);
 
+        const docEl = document.documentElement;
         if (enteringFS) {
-            if (!document.fullscreenElement) {
-                document.documentElement.requestFullscreen?.().catch(() => {});
+            const reqFS = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+            if (!document.fullscreenElement && !document.webkitFullscreenElement && reqFS) {
+                Promise.resolve(reqFS.call(docEl)).catch(() => {});
             }
-        } else if (document.fullscreenElement) {
-            document.exitFullscreen?.().catch(() => {});
+        } else {
+            const exitFS = document.exitFullscreen || document.webkitExitFullscreen;
+            if ((document.fullscreenElement || document.webkitFullscreenElement) && exitFS) {
+                Promise.resolve(exitFS.call(document)).catch(() => {});
+            }
         }
 
+        // Resize canvas smoothly before and after fullscreen transition settles
+        if (this.engine) this.engine.resize();
         setTimeout(() => {
             if (this.engine) this.engine.resize();
-        }, 80);
+        }, 120);
+        setTimeout(() => {
+            if (this.engine) this.engine.resize();
+        }, 320);
     }
 
 
@@ -1576,30 +3049,32 @@ if (this.dom.simExperimentTitle) this.dom.simExperimentTitle.textContent = meta.
         this.hideInstrumentPopover();
         this.hideStageNote();
         if (this.engine) this.engine.stop();
-        if (this.activeSimExperiment) {
+                if (this.activeSimExperiment) {
             this.engine.unmountExperiment();
             this.activeSimExperiment = null;
         }
+        this.activeExpConfig = null;
+        this.dom.adminRenderModeSwitcher?.classList.add('hidden');
         document.body.classList.remove('in-simulation');
-        document.body.classList.remove('lab-fullscreen');
+document.body.classList.remove('lab-fullscreen');
         this.dom.iconExitFS?.classList.add('hidden');
         this.dom.iconEnterFS?.classList.remove('hidden');
         if (document.fullscreenElement) {
             document.exitFullscreen?.().catch(() => {});
         }
 
-        if (this.currentUser) {
-            if (this.userRole === 'super_admin' || this.userRole === 'admin') {
+               if (this.currentUser) {
+            if (this.isAdminUser()) {
                 this.switchView(this.dom.adminView);
-                if (!this.dom.adminAccessLabSection?.classList.contains('hidden')) {
-                    this.openAdminLabExperiments(
+                if (this.adminControls && !this.dom.adminAccessLabSection?.classList.contains('hidden')) {
+                    this.adminControls.openAdminLabExperiments(
                         this.selectedSubject || 'Physics',
                         this.selectedSubjectTitle || 'Physics',
                         true
                     );
                 }
             } else if (this.userRole === 'teacher') {
-                this.switchView(this.dom.teacherView);
+ this.switchView(this.dom.teacherView);
             } else {
                 this.switchView(this.dom.studentView);
                 this.openSubjectExperiments(
