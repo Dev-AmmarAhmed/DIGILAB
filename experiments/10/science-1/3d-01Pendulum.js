@@ -108,9 +108,10 @@ export class Experiment {
         this.shadowBlob = null;
         this.themeObserver = null;
 
-        this.pivotY = 3.2;
-        this.visualScale = 0.016;
-        this.lastUiSyncTime = 0;
+                this.pivotY = 3.2;
+        // Max 120 cm -> 2.52 world units, leaving clean clearance above base (y=0.16) with bob radius (0.18)
+        this.visualScale = 0.021;
+this.lastUiSyncTime = 0;
     }
 
        getControls(lang = this.lang) {
@@ -389,9 +390,10 @@ export class Experiment {
             this.scene.add(this.rootGroup);
         }
 
-        this.applyThemeColors3D();
+                this.applyThemeColors3D();
         this.applyGeometryLengths();
-        this.pivotGroup.rotation.z = this.state.angleRad;
+        this.pivotGroup.rotation.z = 0;
+        this.pivotGroup.rotation.x = this.state.angleRad;
 
         if (typeof MutationObserver !== "undefined") {
             this.themeObserver = new MutationObserver(() => this.applyThemeColors3D());
@@ -402,15 +404,16 @@ export class Experiment {
         }
 
         if (this.camera) {
-            this.camera.position.set(0, 2.0, 5.4);
+            this.camera.position.set(3.2, 2.1, 4.8);
             this.camera.lookAt(0, 1.75, 0);
         }
     }
 
-    applyGeometryLengths() {
+        applyGeometryLengths() {
         const THREE = this.THREE || THREE_DEFAULT;
         if (!this.stringMesh || !this.bobMesh) return;
-        const lenWorld = this.state.lengthCm * this.visualScale;
+        const clampedLenCm = Math.min(120, Math.max(20, this.state.lengthCm));
+        const lenWorld = clampedLenCm * this.visualScale;
 
         this.stringMesh.scale.set(1, lenWorld, 1);
         this.stringMesh.position.set(0, -lenWorld / 2, 0);
@@ -422,12 +425,13 @@ export class Experiment {
             const steps = 28;
             for (let i = 0; i <= steps; i++) {
                 const a = -maxTheta + (2 * maxTheta * i) / steps;
-                pts.push(new THREE.Vector3(Math.sin(a) * lenWorld, this.pivotY - Math.cos(a) * lenWorld, 0));
+                pts.push(new THREE.Vector3(0, this.pivotY - Math.cos(a) * lenWorld, -Math.sin(a) * lenWorld));
             }
             this.arcLine.geometry.dispose();
             this.arcLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
         }
     }
+
 
     update(delta = 0.016) {
         const dt = Math.min(Math.max(delta, 0), 0.05);
@@ -465,13 +469,15 @@ export class Experiment {
             }
         }
 
-        if (this.pivotGroup) {
-            this.pivotGroup.rotation.z = this.state.angleRad;
+             if (this.pivotGroup) {
+            this.pivotGroup.rotation.z = 0;
+            this.pivotGroup.rotation.x = this.state.angleRad;
         }
 
         if (this.shadowBlob) {
             const lenWorld = this.state.lengthCm * this.visualScale;
-            this.shadowBlob.position.x = Math.sin(this.state.angleRad) * lenWorld;
+            this.shadowBlob.position.x = 0;
+            this.shadowBlob.position.z = -Math.sin(this.state.angleRad) * lenWorld;
         }
     }
 
@@ -616,10 +622,12 @@ export class Experiment {
         this.state.angularVel = 0;
         this.state.lastSign = 1;
         this.applyGeometryLengths();
-        if (this.pivotGroup) {
-            this.pivotGroup.rotation.z = this.state.angleRad;
+               if (this.pivotGroup) {
+            this.pivotGroup.rotation.z = 0;
+            this.pivotGroup.rotation.x = this.state.angleRad;
         }
         this.needsUISync = true;
+
         triggerLabHaptic(16);
     }
 

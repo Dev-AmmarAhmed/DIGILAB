@@ -226,14 +226,15 @@ export class Experiment {
         const settings = readLabSettings();
         const isLow = (settings.graphics || "high") === "low";
 
-        // Responsive apparatus geometry
-        const pivotX = w * 0.56;
-        const pivotY = Math.max(54, h * 0.14);
-        const standX = pivotX - Math.min(125, w * 0.23);
+                // Responsive apparatus geometry (centered front-view layout for full 85° swing clearance)
+        const pivotX = w * 0.5;
+        const pivotY = Math.max(56, h * 0.14);
+        const standX = pivotX;
         const baseY = Math.min(h - 62, h * 0.80);
-        const maxVisualLen = Math.max(90, baseY - pivotY - 36);
-        const lenPx = (this.state.lengthCm / 150) * maxVisualLen;
-        const bobRadius = Math.max(13, Math.min(20, w * 0.036));
+               const bobRadius = Math.max(13, Math.min(20, w * 0.036));
+        const maxVisualLen = Math.max(80, baseY - pivotY - bobRadius - 18);
+        const clampedLenCm = Math.min(120, Math.max(20, this.state.lengthCm));
+        const lenPx = (clampedLenCm / 120) * maxVisualLen;
 
         const bobX = pivotX + Math.sin(this.state.angleRad) * lenPx;
         const bobY = pivotY + Math.cos(this.state.angleRad) * lenPx;
@@ -269,9 +270,9 @@ export class Experiment {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // 3. Wooden Base Plate
-        const baseW = Math.max(190, (pivotX - standX) * 2 + 70);
-        const baseX = standX - 30;
+              // 3. Wooden Base Plate (centered beneath swing plane)
+        const baseW = Math.min(w - 40, Math.max(220, lenPx * 1.45));
+        const baseX = pivotX - baseW / 2;
         const baseH = 14;
         ctx.fillStyle = isDark ? "#5c4033" : "#6d4c41";
         ctx.beginPath();
@@ -282,17 +283,20 @@ export class Experiment {
         }
         ctx.fill();
 
-        // 4. Vertical Retort Rod & Horizontal Clamp Arm
-        ctx.fillStyle = isDark ? "#cbd5e1" : "#475569";
-        ctx.fillRect(standX - 4, pivotY - 12, 8, baseY - pivotY + 12);
-        ctx.fillRect(standX, pivotY - 3, pivotX - standX + 6, 6);
+        // 4. Rear Vertical Retort Rod (behind swing plane for unobstructed 85° arc)
+        ctx.fillStyle = isDark ? "rgba(148, 163, 184, 0.55)" : "rgba(71, 85, 105, 0.45)";
+        ctx.fillRect(standX - 4, pivotY - 18, 8, baseY - pivotY + 18);
 
-        // Bosshead Clamp Block
+        // Overhead Clamp Collar & Pivot Pin
         ctx.fillStyle = isDark ? "#334155" : "#1e293b";
-        ctx.fillRect(standX - 9, pivotY - 9, 18, 18);
+        ctx.fillRect(pivotX - 11, pivotY - 14, 22, 16);
+        ctx.fillStyle = isDark ? "#94a3b8" : "#475569";
+        ctx.fillRect(pivotX - 16, pivotY - 10, 32, 6);
+        ctx.fillStyle = isDark ? "#e2e8f0" : "#0f172a";
         ctx.beginPath();
         ctx.arc(pivotX, pivotY, 5, 0, Math.PI * 2);
         ctx.fill();
+
 
         // 5. Bob Shadow on Base
         const shadowDist = Math.max(0.2, 1 - Math.abs(Math.sin(this.state.angleRad)) * 0.45);
