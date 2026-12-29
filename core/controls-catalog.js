@@ -35,19 +35,20 @@ export const CONTROL_DEFINITIONS = {
         defaultValue: value,
         onChange: bindChange(handlers, "initialAngleDeg", "slider")
     }),
-    lengthCmSlider: (lang = "en", value = 100, handlers = {}) => ({
+        lengthCmSlider: (lang = "en", value = 100, handlers = {}) => ({
         id: "lengthCm",
         type: "slider",
         label: pickText(lang, "Effective Length (L)", "مؤثر لمبائی (L)"),
         labelUrdu: "مؤثر لمبائی (L)",
         min: 20,
-        max: 200,
+        max: 120,
         step: 5,
         unit: "cm",
-        value,
-        defaultValue: value,
+        value: Math.min(120, Math.max(20, value)),
+        defaultValue: Math.min(120, Math.max(20, value)),
         onChange: bindChange(handlers, "lengthCm", "slider")
     }),
+
     massGramsSlider: (lang = "en", value = 100, handlers = {}) => ({
         id: "massGrams",
         type: "slider",
