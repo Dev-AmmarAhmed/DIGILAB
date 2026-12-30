@@ -54,11 +54,13 @@ class DigiLabApp {
         this.adminControls = null;
         this.activeExpLangPolicy = 'both';
 
-                     // Session audit state (RTDB live token + Firestore permanent log + light foreground heartbeat)
+          
+              // Session audit state (RTDB live token + Firestore permanent log + local foreground heartbeat)
         this.activeSession = null;
         this.sessionStorageKey = 'digilab_active_session';
         this.isFlushingSession = false;
         this.sessionHeartbeatId = null;
+        this.activeExperimentTracker = null;
 
                 // Live countdown interval reference for suspended account screen
         this.suspensionTimerId = null;
@@ -556,12 +558,13 @@ teachersTableBody: document.getElementById('teachersTableBody'),
                         this.showStudentSubjectsView(true);
                     }
                 } else {
-                    // Root route reached: return to default dashboard root (next back exits to phone home)
+                                     // Root route reached: return to default dashboard root (next back exits to phone home)
                     if (this.isAdminUser() && this.adminControls) {
-                        this.adminControls.switchAdminSection('users', true);
+                        this.adminControls.switchAdminSection('home', true);
                     } else if (this.userRole === 'student') {
                         this.showStudentSubjectsView(true);
                     }
+
                 }
 
             } finally {
@@ -659,19 +662,22 @@ teachersTableBody: document.getElementById('teachersTableBody'),
     // ZERO-POLLING SESSION AUDIT (RTDB TOKEN + FIRESTORE LOG)
     // ========================================================
 
-      initSessionLifecycleListeners() {
-        // Flush duration & experiments when app is hidden; resume light heartbeat when visible
+       initSessionLifecycleListeners() {
+        // Flush duration & experiments when app is hidden; resume local heartbeat & active experiment timer when visible
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden' && this.activeSession) {
+                this.pauseActiveExperimentTimer();
                 this.stopSessionHeartbeat();
                 this.flushSessionToFirestore(false);
             } else if (document.visibilityState === 'visible' && this.activeSession) {
+                this.resumeActiveExperimentTimer();
                 this.saveSessionBackup();
                 this.startSessionHeartbeat();
             }
         });
 
         window.addEventListener('pagehide', () => {
+            this.pauseActiveExperimentTimer();
             this.stopSessionHeartbeat();
             if (this.activeSession) {
                 this.flushSessionToFirestore(true);
@@ -679,27 +685,19 @@ teachersTableBody: document.getElementById('teachersTableBody'),
         });
     }
 
-    startSessionHeartbeat() {
+
+      startSessionHeartbeat() {
         this.stopSessionHeartbeat();
         if (!this.activeSession) return;
 
+        // Local-only foreground heartbeat: 0 RTDB writes and 0 Firestore writes during active usage
         this.sessionHeartbeatId = setInterval(() => {
             if (!this.activeSession || document.visibilityState !== 'visible') return;
-            const nowTs = Date.now();
-            this.activeSession.lastSeenTimestamp = nowTs;
+            this.activeSession.lastSeenTimestamp = Date.now();
             this.saveSessionBackup();
-
-            // Keep RTDB live token timestamp fresh without spending Firestore writes
-            const rtdbSessionRef = ref(rtdb, `active_sessions/${this.activeSession.uid}/${this.activeSession.token}`);
-            set(rtdbSessionRef, {
-                token: this.activeSession.token,
-                startedAt: this.activeSession.loginTimestamp,
-                lastSeenTimestamp: nowTs,
-                deviceName: this.activeSession.deviceName,
-                role: this.activeSession.role
-            }).catch(() => {});
         }, 60000);
     }
+
 
     stopSessionHeartbeat() {
         if (this.sessionHeartbeatId) {
@@ -714,15 +712,31 @@ teachersTableBody: document.getElementById('teachersTableBody'),
         return `SESS_${Date.now()}_${rand}`;
     }
 
-    getReadableDeviceName() {
+        async getReadableDeviceName() {
         const ua = navigator.userAgent || '';
         const platform = navigator.userAgentData?.platform || '';
 
-        // Attempt to extract Android device model when exposed by WebView/Browser
+        // 1. Prefer modern Client Hints API (recovers real model in Chrome/Edge despite UA reduction)
+        if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
+            try {
+                const hints = await navigator.userAgentData.getHighEntropyValues(['model', 'platform']);
+                const hintModel = (hints.model || '').trim();
+                const hintPlatform = (hints.platform || platform || '').trim();
+                if (hintModel && hintModel.toLowerCase() !== 'k') {
+                    const label = /android/i.test(hintPlatform) ? 'Android' : (hintPlatform || 'Device');
+                    return `${label} (${hintModel})`;
+                }
+            } catch (err) {
+                // Fall back to User-Agent parsing if hints are blocked
+            }
+        }
+
+        // 2. Fallback: Legacy User-Agent parsing (works in Acode/WebView, ignores reduced "K" & "wv")
         const androidMatch = ua.match(/Android\s[\d.]+;\s([^;)]+)/i);
         if (androidMatch && androidMatch[1]) {
             const rawModel = androidMatch[1].replace(/\s*Build\/.*$/i, '').trim();
-            if (rawModel && rawModel.toLowerCase() !== 'wv') {
+            const lowerModel = rawModel.toLowerCase();
+            if (rawModel && lowerModel !== 'wv' && lowerModel !== 'k') {
                 return `Android (${rawModel})`;
             }
             return 'Android Device';
@@ -734,6 +748,7 @@ teachersTableBody: document.getElementById('teachersTableBody'),
         if (/Linux/i.test(ua)) return 'Linux Device';
         return 'Web Browser Device';
     }
+
 
     formatDuration(totalSeconds) {
         const secs = Math.max(0, Math.floor(totalSeconds));
@@ -803,7 +818,7 @@ teachersTableBody: document.getElementById('teachersTableBody'),
         const now = new Date();
         const nowTs = now.getTime();
         const token = this.generateSessionToken();
-        const deviceName = this.getReadableDeviceName();
+        const deviceName = await this.getReadableDeviceName();
 
         const formattedDate = now.toLocaleDateString('en-IN', {
             day: '2-digit',
@@ -881,11 +896,14 @@ teachersTableBody: document.getElementById('teachersTableBody'),
     }
 
 
-    /**
-     * Records an opened experiment in memory & localStorage only (zero extra Firestore writes).
+       /**
+     * Records an opened experiment in memory & localStorage only (zero extra Firestore writes)
+     * and begins foreground duration tracking.
      */
     recordSessionExperiment(expConfig, mode) {
         if (!this.activeSession || !expConfig) return;
+
+        this.commitActiveExperimentTimer();
 
         const openedAt = new Date().toLocaleTimeString('en-IN', {
             hour: '2-digit',
@@ -894,22 +912,73 @@ teachersTableBody: document.getElementById('teachersTableBody'),
             hour12: true
         });
 
-        this.activeSession.experiments.push({
+        const entry = {
             id: expConfig.id || 'unknown',
             title: expConfig.metadata?.title || expConfig.title || 'Untitled',
             mode: mode || '2d',
-            openedAt
-        });
+            openedAt,
+            durationSeconds: 0,
+            durationFormatted: '0s'
+        };
+
+        this.activeSession.experiments.push(entry);
+        this.activeExperimentTracker = {
+            index: this.activeSession.experiments.length - 1,
+            startedAtMs: document.visibilityState === 'visible' ? Date.now() : null
+        };
         this.activeSession.lastSeenTimestamp = Date.now();
         this.saveSessionBackup();
     }
 
     /**
-     * Flushes session duration and experiment history to Firestore in a single write.
+     * Pauses the active experiment timer and commits elapsed foreground seconds to localStorage.
+     */
+    pauseActiveExperimentTimer() {
+        if (!this.activeSession || !this.activeExperimentTracker) return;
+        const { index, startedAtMs } = this.activeExperimentTracker;
+        if (!startedAtMs) return;
+
+        const targetExp = this.activeSession.experiments[index];
+        if (targetExp) {
+            // Cap a single foreground chunk to 4 hours (14400s) to guard against clock/sleep spikes
+            const elapsedSecs = Math.min(14400, Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000)));
+            const nextTotal = (Number(targetExp.durationSeconds) || 0) + elapsedSecs;
+            targetExp.durationSeconds = nextTotal;
+            targetExp.durationFormatted = this.formatDuration(nextTotal);
+        }
+
+        this.activeExperimentTracker.startedAtMs = null;
+        this.activeSession.lastSeenTimestamp = Date.now();
+        this.saveSessionBackup();
+    }
+
+    /**
+     * Resumes the active experiment timer when returning to the foreground.
+     */
+    resumeActiveExperimentTimer() {
+        if (!this.activeSession || !this.activeExperimentTracker) return;
+        if (this.activeExperimentTracker.startedAtMs) return;
+        if (document.visibilityState === 'visible') {
+            this.activeExperimentTracker.startedAtMs = Date.now();
+        }
+    }
+
+    /**
+     * Finalizes and clears the active experiment timer on experiment exit, switch, or logout.
+     */
+    commitActiveExperimentTimer() {
+        this.pauseActiveExperimentTimer();
+        this.activeExperimentTracker = null;
+    }
+
+    /**
+     * Flushes session duration and per-experiment durations to Firestore in a single write.
      */
     async flushSessionToFirestore(markEnded = false) {
         if (!this.activeSession || this.isFlushingSession) return;
         this.isFlushingSession = true;
+
+        this.pauseActiveExperimentTimer();
 
         const nowTs = Date.now();
         const durationSeconds = Math.max(0, Math.floor((nowTs - this.activeSession.loginTimestamp) / 1000));
@@ -943,10 +1012,11 @@ teachersTableBody: document.getElementById('teachersTableBody'),
     }
 
     /**
-     * Ends session cleanly on logout: deletes RTDB token, keeps permanent Firestore log.
+     * Ends session cleanly on logout: commits active experiment duration, deletes RTDB token, keeps Firestore log.
      */
-       async endUserSessionOnLogout() {
+    async endUserSessionOnLogout() {
         if (!this.activeSession) return;
+        this.commitActiveExperimentTimer();
         this.stopSessionHeartbeat();
         const { uid, token } = this.activeSession;
 
@@ -3048,12 +3118,14 @@ teachersTableBody: document.getElementById('teachersTableBody'),
     exitSimulation(fromPopState = false) {
         this.hideInstrumentPopover();
         this.hideStageNote();
+        this.commitActiveExperimentTimer();
         if (this.engine) this.engine.stop();
-                if (this.activeSimExperiment) {
+        if (this.activeSimExperiment) {
             this.engine.unmountExperiment();
             this.activeSimExperiment = null;
         }
         this.activeExpConfig = null;
+
         this.dom.adminRenderModeSwitcher?.classList.add('hidden');
         document.body.classList.remove('in-simulation');
 document.body.classList.remove('lab-fullscreen');

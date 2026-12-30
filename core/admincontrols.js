@@ -75,15 +75,43 @@ export class AdminControlsManager {
     }
 
 
+       /**
+     * Ensures Admin Home DOM references exist even if app.js initDOMElements() is missing them.
+     */
+    ensureHomeDomRefs() {
+        const homeIds = [
+            "btnAdminNavHome",
+            "adminHomeSection",
+            "homeCacheStatusBadge",
+            "btnHomeSyncNow",
+            "homeLoginsToday",
+            "homeMinutesToday",
+            "homeAvgToday",
+            "homeMinutesWeek",
+            "homeAvgWeek",
+            "homeTopExpSubtitle",
+            "adminWeeklyTopExpChart",
+            "adminWeeklyTopExpList"
+        ];
+        homeIds.forEach((id) => {
+            if (!this.dom[id]) {
+                this.dom[id] = document.getElementById(id);
+            }
+        });
+    }
+
     /**
      * Initializes Admin UI bindings and triggers initial data + delta log sync.
      */
-     init() {
+    init() {
+        this.ensureHomeDomRefs();
         this.bindAdminEvents();
-        this.switchAdminSection("users", true);
+        this.switchAdminSection("home", true);
         this.loadExperimentsForClass(this.dom.adminClassSelector?.value || "10");
         this.initializeLogsCacheAndSync();
     }
+
+
 
 
     /**
@@ -122,10 +150,16 @@ export class AdminControlsManager {
             }
         });
 
+                this.dom.btnAdminNavHome?.addEventListener("click", () => {
+            this.switchAdminSection("home");
+            this.dom.adminNavDrawerOverlay?.classList.add("hidden");
+        });
+
         this.dom.btnAdminNavUsers?.addEventListener("click", () => {
             this.switchAdminSection("users");
             this.dom.adminNavDrawerOverlay?.classList.add("hidden");
         });
+
 
         this.dom.btnAdminNavAccessLab?.addEventListener("click", () => {
             this.switchAdminSection("lab");
@@ -258,10 +292,15 @@ export class AdminControlsManager {
             await this.handleSaveEditedUser();
         });
 
-        // Session Logs & Analytics Listeners
+               // Admin Home & Session Logs Analytics Listeners
+        this.dom.btnHomeSyncNow?.addEventListener("click", () => {
+            this.syncSessionLogsDelta(true);
+        });
+
         this.dom.btnSyncLogsNow?.addEventListener("click", () => {
             this.syncSessionLogsDelta(true);
         });
+
 
         this.dom.logsSearchInput?.addEventListener("input", (e) => {
             this.logsSearchQuery = (e.target.value || "").trim().toLowerCase();
@@ -430,12 +469,14 @@ export class AdminControlsManager {
     // ADMIN SECTION NAVIGATION
     // ========================================================
 
-    switchAdminSection(section, fromPopState = false) {
+       switchAdminSection(section, fromPopState = false) {
+        this.dom.adminHomeSection?.classList.add("hidden");
         this.dom.adminUsersManagementSection?.classList.add("hidden");
         this.dom.adminAccessLabSection?.classList.add("hidden");
         this.dom.adminUsersDirectorySection?.classList.add("hidden");
         this.dom.adminLogsSection?.classList.add("hidden");
 
+        this.dom.btnAdminNavHome?.classList.remove("active");
         this.dom.btnAdminNavUsers?.classList.remove("active");
         this.dom.btnAdminNavAccessLab?.classList.remove("active");
         this.dom.btnAdminNavUsersDirectory?.classList.remove("active");
@@ -455,11 +496,16 @@ export class AdminControlsManager {
             this.dom.btnAdminNavLogs?.classList.add("active");
             this.showLogsProfilesList();
             this.renderFilteredLogsProfiles();
-        } else {
+        } else if (section === "users") {
             this.dom.adminUsersManagementSection?.classList.remove("hidden");
             this.dom.btnAdminNavUsers?.classList.add("active");
+        } else {
+            this.dom.adminHomeSection?.classList.remove("hidden");
+            this.dom.btnAdminNavHome?.classList.add("active");
+            this.renderAdminHomeAnalytics();
         }
     }
+
 
     // ========================================================
     // USERS DIRECTORY (TEACHERS / STUDENTS) & PROFILE PAGE
@@ -884,10 +930,11 @@ export class AdminControlsManager {
     // INDEXEDDB (digilabstore) DELTA SYNC & LOGS ANALYTICS
     // ========================================================
 
-    async initializeLogsCacheAndSync() {
+       async initializeLogsCacheAndSync() {
         try {
             this.cachedLogs = await getAllLogsFromCache();
             this.updateLogsCacheBadge();
+            this.renderAdminHomeAnalytics();
             this.renderFilteredLogsProfiles();
         } catch (err) {
             console.warn("IndexedDB initial read warning:", err.message);
@@ -898,13 +945,14 @@ export class AdminControlsManager {
     }
 
     updateLogsCacheBadge(statusOverride = null) {
-        if (!this.dom.logsCacheStatusBadge) return;
-        if (statusOverride) {
-            this.dom.logsCacheStatusBadge.textContent = statusOverride;
-            return;
-        }
         const count = this.cachedLogs.length;
-        this.dom.logsCacheStatusBadge.textContent = `digilabstore • ${count} ${count === 1 ? "Log" : "Logs"}`;
+        const text = statusOverride || `digilabstore • ${count} ${count === 1 ? "Log" : "Logs"}`;
+        if (this.dom.logsCacheStatusBadge) {
+            this.dom.logsCacheStatusBadge.textContent = text;
+        }
+        if (this.dom.homeCacheStatusBadge) {
+            this.dom.homeCacheStatusBadge.textContent = statusOverride || `Analytics Ready • ${count} ${count === 1 ? "Log" : "Logs"}`;
+        }
     }
 
     async syncSessionLogsDelta(manual = false) {
@@ -913,6 +961,9 @@ export class AdminControlsManager {
 
         if (this.dom.btnSyncLogsNow) {
             this.dom.btnSyncLogsNow.disabled = true;
+        }
+        if (this.dom.btnHomeSyncNow) {
+            this.dom.btnHomeSyncNow.disabled = true;
         }
         this.updateLogsCacheBadge("Syncing latest logs...");
 
@@ -953,6 +1004,7 @@ export class AdminControlsManager {
                 this.cachedLogs = await getAllLogsFromCache();
             }
 
+                       this.renderAdminHomeAnalytics();
             this.renderFilteredLogsProfiles();
             if (this.selectedProfile) {
                 const refreshed = this.groupedProfiles.find((p) => p.uid === this.selectedProfile.uid);
@@ -979,8 +1031,222 @@ export class AdminControlsManager {
             if (this.dom.btnSyncLogsNow) {
                 this.dom.btnSyncLogsNow.disabled = false;
             }
+            if (this.dom.btnHomeSyncNow) {
+                this.dom.btnHomeSyncNow.disabled = false;
+            }
         }
     }
+
+    /**
+     * Computes Admin Home KPIs and Weekly Top 5 Experiments strictly from digilabstore cache.
+     */
+    renderAdminHomeAnalytics() {
+        const logs = Array.isArray(this.cachedLogs) ? this.cachedLogs : [];
+        const now = new Date();
+        const todayKey = this.toISODateKey(now.getTime());
+
+        // Start of rolling 7-day window (today + previous 6 days)
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const weekStartMs = startOfToday - (6 * 86400000);
+
+        let loginsToday = 0;
+        let secondsToday = 0;
+        const usersToday = new Set();
+
+        let secondsWeek = 0;
+        const usersWeek = new Set();
+        const weeklyExpDurationMap = new Map();
+
+               logs.forEach((log) => {
+            const role = String(log.role || "").toLowerCase();
+            if (role === "super_admin" || role === "admin") return;
+
+            const loginTs = Number(log.loginTimestamp || log.lastSeenTimestamp || 0);
+            if (!loginTs) return;
+
+            const logDateKey = this.toISODateKey(loginTs);
+            const durSecs = Math.max(0, Number(log.durationSeconds || 0));
+            const uid = log.uid || log.userId || "unknown";
+
+            if (logDateKey === todayKey) {
+                loginsToday += 1;
+                secondsToday += durSecs;
+                usersToday.add(uid);
+            }
+
+            if (loginTs >= weekStartMs) {
+                secondsWeek += durSecs;
+                usersWeek.add(uid);
+
+                if (Array.isArray(log.experiments)) {
+                    log.experiments.forEach((exp) => {
+                        const title = (exp.title || exp.id || "Experiment").trim();
+                        const expSecs = Math.max(0, Number(exp.durationSeconds || 0));
+                        weeklyExpDurationMap.set(title, (weeklyExpDurationMap.get(title) || 0) + expSecs);
+                    });
+                }
+            }
+        });
+
+        const totalMinutesToday = secondsToday / 60;
+        const avgToday = usersToday.size > 0 ? totalMinutesToday / usersToday.size : 0;
+
+        const totalMinutesWeek = secondsWeek / 60;
+        const avgWeek = usersWeek.size > 0 ? totalMinutesWeek / usersWeek.size : 0;
+
+        if (this.dom.homeLoginsToday) {
+            this.dom.homeLoginsToday.textContent = String(loginsToday);
+        }
+        if (this.dom.homeMinutesToday) {
+            this.dom.homeMinutesToday.textContent = `${totalMinutesToday.toFixed(1)} min`;
+        }
+        if (this.dom.homeAvgToday) {
+            this.dom.homeAvgToday.textContent = `Avg: ${avgToday.toFixed(1)} min / user`;
+        }
+        if (this.dom.homeMinutesWeek) {
+            this.dom.homeMinutesWeek.textContent = `${totalMinutesWeek.toFixed(1)} min`;
+        }
+        if (this.dom.homeAvgWeek) {
+            this.dom.homeAvgWeek.textContent = `Avg: ${avgWeek.toFixed(1)} min / user`;
+        }
+
+        const top5 = Array.from(weeklyExpDurationMap.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 5)
+            .map(([title, secs]) => ({
+                title,
+                seconds: secs,
+                minutes: secs / 60
+            }));
+
+        if (this.dom.homeTopExpSubtitle) {
+            this.dom.homeTopExpSubtitle.textContent = top5.length > 0
+                ? `Top ${top5.length} practical(s) by minutes used`
+                : "Ranked by total minutes used";
+        }
+
+        this.renderWeeklyTopExperimentsList(top5);
+        this.drawWeeklyTopExperimentsChart(top5);
+    }
+
+    renderWeeklyTopExperimentsList(top5) {
+        const listEl = this.dom.adminWeeklyTopExpList;
+        if (!listEl) return;
+
+        if (!Array.isArray(top5) || top5.length === 0) {
+            listEl.innerHTML = `<p class="settings-hint" style="margin:0;text-align:center;">No experiment usage recorded this week yet.</p>`;
+            return;
+        }
+
+        listEl.innerHTML = "";
+        top5.forEach((item, idx) => {
+            const row = document.createElement("div");
+            row.className = "admin-top-exp-row";
+            row.innerHTML = `
+                <div class="admin-top-exp-left">
+                    <span class="admin-top-exp-rank">${idx + 1}</span>
+                    <span class="admin-top-exp-title"></span>
+                </div>
+                <span class="admin-top-exp-min">${item.minutes.toFixed(1)} min</span>
+            `;
+            const titleEl = row.querySelector(".admin-top-exp-title");
+            if (titleEl) titleEl.textContent = item.title;
+            listEl.appendChild(row);
+        });
+    }
+
+    /**
+     * Renders a crisp theme-aware HTML5 Canvas bar chart for the Top 5 Weekly Experiments.
+     */
+    drawWeeklyTopExperimentsChart(top5) {
+        const canvas = this.dom.adminWeeklyTopExpChart;
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        const isDark = document.documentElement.getAttribute("data-theme") !== "light";
+
+        const parentW = canvas.parentElement?.clientWidth || 320;
+        const height = 210;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = parentW * dpr;
+        canvas.height = height * dpr;
+        canvas.style.height = `${height}px`;
+        ctx.resetTransform?.();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, parentW, height);
+
+        const textColor = isDark ? "#94a3b8" : "#475569";
+        const gridColor = isDark ? "rgba(148, 163, 184, 0.14)" : "rgba(15, 23, 42, 0.08)";
+        const barColorStart = isDark ? "#38bdf8" : "#0284c7";
+        const barColorEnd = isDark ? "#8b5cf6" : "#6366f1";
+
+        if (!Array.isArray(top5) || top5.length === 0) {
+            ctx.fillStyle = textColor;
+            ctx.font = "600 13px system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("No weekly experiment duration data yet.", parentW / 2, height / 2);
+            return;
+        }
+
+        const padLeft = 40;
+        const padRight = 16;
+        const padTop = 24;
+        const padBottom = 50;
+        const chartW = Math.max(100, parentW - padLeft - padRight);
+        const chartH = Math.max(80, height - padTop - padBottom);
+        const maxVal = Math.max(...top5.map((e) => e.minutes), 0.1);
+
+        ctx.strokeStyle = gridColor;
+        ctx.lineWidth = 1;
+        ctx.fillStyle = textColor;
+        ctx.font = "600 10px system-ui, sans-serif";
+        ctx.textAlign = "right";
+
+        for (let step = 0; step <= 4; step++) {
+            const val = (maxVal * step) / 4;
+            const y = padTop + chartH - (val / maxVal) * chartH;
+            ctx.beginPath();
+            ctx.moveTo(padLeft, y);
+            ctx.lineTo(parentW - padRight, y);
+            ctx.stroke();
+            if (step === 0 || step === 2 || step === 4) {
+                ctx.fillText(val.toFixed(val < 10 ? 1 : 0), padLeft - 6, y + 3);
+            }
+        }
+
+        const slotW = chartW / top5.length;
+        const barW = Math.min(48, slotW * 0.56);
+
+        top5.forEach((item, idx) => {
+            const x = padLeft + idx * slotW + (slotW - barW) / 2;
+            const barH = Math.max(6, (item.minutes / maxVal) * chartH);
+            const y = padTop + chartH - barH;
+
+            const grad = ctx.createLinearGradient(0, y, 0, padTop + chartH);
+            grad.addColorStop(0, barColorStart);
+            grad.addColorStop(1, barColorEnd);
+            ctx.fillStyle = grad;
+
+            ctx.beginPath();
+            if (ctx.roundRect) {
+                ctx.roundRect(x, y, barW, barH, [6, 6, 0, 0]);
+            } else {
+                ctx.rect(x, y, barW, barH);
+            }
+            ctx.fill();
+
+            ctx.fillStyle = isDark ? "#f8fafc" : "#0f172a";
+            ctx.font = "700 11px system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(`${item.minutes.toFixed(1)}m`, x + barW / 2, y - 6);
+
+            const shortLabel = item.title.length > 12 ? `${item.title.slice(0, 11)}…` : item.title;
+            ctx.fillStyle = textColor;
+            ctx.font = "600 10px system-ui, sans-serif";
+            ctx.fillText(shortLabel, x + barW / 2, padTop + chartH + 18);
+        });
+    }
+
 
     /**
      * Converts a timestamp (ms) to local YYYY-MM-DD for accurate <input type="date"> matching.
@@ -1322,11 +1588,9 @@ export class AdminControlsManager {
                 ? log.experiments.map((e) => `${e.title || e.id} (${(e.mode || "2d").toUpperCase()})`).join(", ")
                 : "None";
 
-            const rtdbUserSessions = this.liveRtdbSessions?.[log.uid] || null;
+                        const rtdbUserSessions = this.liveRtdbSessions?.[log.uid] || null;
             const rtdbEntry = (rtdbUserSessions && log.token) ? rtdbUserSessions[log.token] : null;
-            const lastSeenTs = Number(rtdbEntry?.lastSeenTimestamp || log.lastSeenTimestamp || log.loginTimestamp || 0);
-            const isStaleActive = lastSeenTs > 0 && (Date.now() - lastSeenTs > 180000);
-            const isTrulyLive = log.status === "active" && Boolean(rtdbEntry) && !isStaleActive;
+            const isTrulyLive = log.status === "active" && Boolean(rtdbEntry);
             const statusBadge = log.status === "active"
                 ? (isTrulyLive
                     ? `<span class="badge-student">ACTIVE</span>`
