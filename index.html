@@ -130,8 +130,15 @@
                         </div>
                         <button id="btnCloseAdminDrawer" class="btn-close-drawer" aria-label="Close Sidebar">&times;</button>
                     </div>
-                                        <nav class="admin-drawer-menu">
-                        <button type="button" class="admin-nav-item active" id="btnAdminNavUsers">
+                                                           <nav class="admin-drawer-menu">
+                        <button type="button" class="admin-nav-item active" id="btnAdminNavHome">
+                            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                            </svg>
+                            <span>Home</span>
+                        </button>
+                        <button type="button" class="admin-nav-item" id="btnAdminNavUsers">
                             <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
                                 <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                                 <circle cx="9" cy="7" r="4"></circle>
@@ -140,6 +147,7 @@
                             </svg>
                             <span>Users & Privileges</span>
                         </button>
+
                         <button type="button" class="admin-nav-item" id="btnAdminNavAccessLab">
                             <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
                                 <path d="M10 2v7.31"></path>
@@ -175,9 +183,9 @@
             </div>
 
 
-            <!-- View A: Users & Controls Management -->
-            <div id="adminUsersManagementSection" class="dashboard-shell">
-                              <div class="dashboard-header">
+                        <!-- View A: Users & Controls Management -->
+            <div id="adminUsersManagementSection" class="dashboard-shell hidden">
+                  <div class="dashboard-header">
                     <div>
                         <h2>Administrative Control Center</h2>
                         <span class="badge-super-admin">SUPER ADMIN LOCK ACTIVE</span>
@@ -338,9 +346,60 @@
  </div>
  </div>
 
+  <!-- View 0: Admin Home Analytics Dashboard -->
+ <div id="adminHomeSection" class="dashboard-shell">
+ <div class="dashboard-header">
+ <div>
+ <h2>Dashboard Home</h2>
+ <span id="homeCacheStatusBadge" class="admin-count-pill">Analytics Ready • 0 Logs</span>
+ </div>
+ <div class="admin-quick-actions">
+ <button type="button" id="btnHomeSyncNow" class="btn-action">
+ <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <polyline points="23 4 23 10 17 10"></polyline>
+ <polyline points="1 20 1 14 7 14"></polyline>
+ <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+ </svg>
+ Sync Now
+ </button>
+ </div>
+ </div>
+
+ <div class="admin-home-kpi-grid">
+ <div class="admin-home-kpi-card">
+ <span class="admin-home-kpi-label">Logins Today</span>
+ <strong id="homeLoginsToday" class="admin-home-kpi-val">0</strong>
+ <span class="admin-home-kpi-sub">Total login sessions today</span>
+ </div>
+ <div class="admin-home-kpi-card">
+ <span class="admin-home-kpi-label">Minutes Used Today</span>
+ <strong id="homeMinutesToday" class="admin-home-kpi-val">0 min</strong>
+ <span id="homeAvgToday" class="admin-home-kpi-sub">Avg: 0.0 min / user</span>
+ </div>
+ <div class="admin-home-kpi-card">
+ <span class="admin-home-kpi-label">Usage This Week</span>
+ <strong id="homeMinutesWeek" class="admin-home-kpi-val">0 min</strong>
+ <span id="homeAvgWeek" class="admin-home-kpi-sub">Avg: 0.0 min / user</span>
+ </div>
+ </div>
+
+ <div class="admin-home-chart-card">
+ <div class="logs-chart-header">
+ <h4>Top 5 Experiments This Week</h4>
+ <span id="homeTopExpSubtitle" class="settings-hint">Ranked by total minutes used</span>
+ </div>
+ <div class="logs-chart-canvas-wrap">
+ <canvas id="adminWeeklyTopExpChart" height="210"></canvas>
+ </div>
+ <div id="adminWeeklyTopExpList" class="admin-top-exp-list">
+ <p class="settings-hint" style="margin:0;text-align:center;">No experiment usage recorded this week yet.</p>
+ </div>
+ </div>
+ </div>
+
  <!-- View C: Admin Session Logs & Student Analytics -->
  <div id="adminLogsSection" class="dashboard-shell hidden">
- <div class="dashboard-header">
+<div class="dashboard-header">
  <div>
  <h2>Session Logs & Analytics</h2>
  <span id="logsCacheStatusBadge" class="admin-count-pill">Cache Ready • 0 Logs</span>
@@ -1456,8 +1515,8 @@
  </div>
  </div>
 
- <!-- Application Module Entry -->
- <script type="module" src="./core/app.js"></script>
+  <!-- Application Module Entry -->
+ <script type="module" src="./core/app.js?v=2"></script>
 
 
 </body>
