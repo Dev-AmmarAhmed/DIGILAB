@@ -9,12 +9,14 @@
 <link rel="icon" type="image/png" href="./DIGILAB-icon.png">
 <link rel="apple-touch-icon" href="./DIGILAB-icon.png">
 <link rel="stylesheet" href="css/digilab-theme.css?v=2">
+<link rel="stylesheet" href="css/studentbadges.css?v=3">
 </head>
 <body>
     <div id="cyber-grid-bg"></div>
 
+
     <header class="app-header" id="mainAppHeader">
-        <div class="brand-group">
+              <div class="brand-group">
             <button id="adminHamburgerBtn" class="btn-hamburger hidden" aria-label="Open Navigation">
                 <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round">
                     <line x1="3" y1="6" x2="21" y2="6"></line>
@@ -22,7 +24,15 @@
                     <line x1="3" y1="18" x2="21" y2="18"></line>
                 </svg>
             </button>
+            <button id="studentHamburgerBtn" class="btn-hamburger hidden" aria-label="Open Student Menu">
+                <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round">
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                    <line x1="3" y1="18" x2="21" y2="18"></line>
+                </svg>
+            </button>
             <div class="brand">
+
                 <span class="brand-badge">DIGILAB</span>
                 <span class="brand-sub">VIRTUAL</span>
             </div>
@@ -167,7 +177,7 @@
                             </svg>
                             <span>Users</span>
                         </button>
-                        <button type="button" class="admin-nav-item" id="btnAdminNavLogs">
+                                             <button type="button" class="admin-nav-item" id="btnAdminNavLogs">
                             <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                                 <polyline points="14 2 14 8 20 8"></polyline>
@@ -177,15 +187,20 @@
                             </svg>
                             <span>Session Logs</span>
                         </button>
-
+                        <button type="button" class="admin-nav-item" id="btnAdminNavQuizzes">
+                            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M9 11l3 3L22 4"></path>
+                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                            </svg>
+                                                     <span>Quizzes</span>
+                        </button>
                     </nav>
                 </aside>
             </div>
 
-
-                        <!-- View A: Users & Controls Management -->
+            <!-- View A: Users & Controls Management -->
             <div id="adminUsersManagementSection" class="dashboard-shell hidden">
-                  <div class="dashboard-header">
+     <div class="dashboard-header">
                     <div>
                         <h2>Administrative Control Center</h2>
                         <span class="badge-super-admin">SUPER ADMIN LOCK ACTIVE</span>
@@ -505,7 +520,7 @@
  </div>
  </div>
 
- <div class="logs-chart-card">
+  <div class="logs-chart-card">
  <div class="logs-chart-header">
  <h4>Experiments Activity Graph</h4>
  <span id="logsChartSubtitle" class="settings-hint">Completed / Opened Modules</span>
@@ -517,9 +532,196 @@
  </div>
  </div>
 
+ <!-- View D: Admin Quizzes Center (List & Conduct) -->
+ <div id="adminQuizzesSection" class="dashboard-shell hidden">
+     <div class="dashboard-header">
+         <div>
+             <h2>Quizzes Control Center</h2>
+             <span id="adminQuizCountBadge" class="admin-count-pill">0 Quizzes</span>
+         </div>
+     </div>
+
+            <!-- Translucent SubTabs: List, Conduct & Records -->
+     <div class="quiz-translucent-subtabs" id="adminQuizSubtabsBar" data-tabs="3" data-active-index="0" role="tablist" aria-label="Quiz Sections">
+         <div class="quiz-subtab-slider-thumb" aria-hidden="true"></div>
+         <button type="button" class="quiz-subtab-btn active" id="btnQuizSubtabList" data-subtab="list" role="tab" aria-selected="true">
+             List
+         </button>
+         <button type="button" class="quiz-subtab-btn" id="btnQuizSubtabConduct" data-subtab="conduct" role="tab" aria-selected="false">
+             Conduct
+         </button>
+         <button type="button" class="quiz-subtab-btn" id="btnQuizSubtabRecords" data-subtab="records" role="tab" aria-selected="false">
+             Records
+         </button>
+     </div>
+
+
+
+     <!-- SubTab 1: List (Subjects & Quizzes Directory) -->
+     <div id="adminQuizListPane" class="quiz-subtab-pane">
+                     <div class="admin-filter-row" style="margin-bottom: 12px;">
+             <div class="filter-bar" style="margin-bottom: 0;">
+                 <label>Class:</label>
+                 <div class="custom-select-wrapper" id="adminQuizListClassCustomSelect">
+                     <div class="custom-select-trigger compact-trigger" data-value="10">
+                         <span>Class 10</span>
+                         <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                     </div>
+                     <div class="custom-select-options hidden">
+                         <div class="custom-option" data-value="all">All Classes (1–12)</div>
+                         <div class="custom-option" data-value="12">Class 12</div>
+                         <div class="custom-option" data-value="11">Class 11</div>
+                         <div class="custom-option selected" data-value="10">Class 10</div>
+                         <div class="custom-option" data-value="9">Class 9</div>
+                         <div class="custom-option" data-value="8">Class 8</div>
+                         <div class="custom-option" data-value="7">Class 7</div>
+                         <div class="custom-option" data-value="6">Class 6</div>
+                         <div class="custom-option" data-value="5">Class 5</div>
+                         <div class="custom-option" data-value="4">Class 4</div>
+                         <div class="custom-option" data-value="3">Class 3</div>
+                         <div class="custom-option" data-value="2">Class 2</div>
+                         <div class="custom-option" data-value="1">Class 1</div>
+                     </div>
+                     <input type="hidden" id="adminQuizListClassSelector" value="10">
+                 </div>
+             </div>
+             <div class="filter-bar" style="margin-bottom: 0;">
+                 <label>Subject:</label>
+                 <div class="custom-select-wrapper" id="adminQuizListSubjectCustomSelect">
+                     <div class="custom-select-trigger compact-trigger" data-value="all">
+                         <span>All Subjects</span>
+                         <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                     </div>
+                     <div class="custom-select-options hidden">
+                         <div class="custom-option selected" data-value="all">All Subjects</div>
+                         <div class="custom-option" data-value="Science 1">Science 1</div>
+                         <div class="custom-option" data-value="Science 2">Science 2</div>
+                         <div class="custom-option" data-value="Physics">Physics</div>
+                         <div class="custom-option" data-value="Chemistry">Chemistry</div>
+                         <div class="custom-option" data-value="Biology">Biology</div>
+                         <div class="custom-option" data-value="Mathematics">Mathematics</div>
+                         <div class="custom-option" data-value="General Science">General Science</div>
+                     </div>
+                     <input type="hidden" id="adminQuizListSubjectSelector" value="all">
+                 </div>
+             </div>
+         </div>
+
+
+         <div id="adminQuizListContainer" class="quiz-subjects-stack">
+             <div class="admin-placeholder-box"><p>Loading registered quizzes...</p></div>
+         </div>
+     </div>
+
+     <!-- SubTab 2: Conduct (Class -> Subject -> Start Test for Admin) -->
+     <div id="adminQuizConductPane" class="quiz-subtab-pane hidden">
+         <div id="adminQuizConductHeaderBar" class="quiz-conduct-topbar">
+                      <div class="filter-bar" id="adminQuizConductClassBar" style="margin-bottom: 0;">
+                 <label>Select Class:</label>
+                 <div class="custom-select-wrapper" id="adminQuizConductClassCustomSelect">
+                     <div class="custom-select-trigger compact-trigger" data-value="10">
+                         <span>Class 10</span>
+                         <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                     </div>
+                     <div class="custom-select-options hidden">
+                         <div class="custom-option" data-value="12">Class 12</div>
+                         <div class="custom-option" data-value="11">Class 11</div>
+                         <div class="custom-option selected" data-value="10">Class 10</div>
+                         <div class="custom-option" data-value="9">Class 9</div>
+                         <div class="custom-option" data-value="8">Class 8</div>
+                         <div class="custom-option" data-value="7">Class 7</div>
+                         <div class="custom-option" data-value="6">Class 6</div>
+                         <div class="custom-option" data-value="5">Class 5</div>
+                         <div class="custom-option" data-value="4">Class 4</div>
+                         <div class="custom-option" data-value="3">Class 3</div>
+                         <div class="custom-option" data-value="2">Class 2</div>
+                         <div class="custom-option" data-value="1">Class 1</div>
+                     </div>
+                     <input type="hidden" id="adminQuizConductClassSelector" value="10">
+                 </div>
+             </div>
+
+             <button type="button" id="btnAdminQuizBackToSubjects" class="btn-breadcrumb hidden">
+                 <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                 Back to Subjects
+             </button>
+         </div>
+
+         <!-- Step 1: Subject Cards Grid -->
+         <div id="adminQuizConductSubjectsView" class="cards-grid"></div>
+
+              <!-- Step 2: Live Quiz Runner for Admin -->
+         <div id="adminQuizRunnerContainer" class="quiz-runner-shell hidden"></div>
+     </div>
+
+     <!-- SubTab 3: Records (Submitted Student Quiz Results) -->
+     <div id="adminQuizRecordsPane" class="quiz-subtab-pane hidden">
+         <div class="quiz-records-toolbar">
+             <div class="filter-bar" style="margin-bottom: 0;">
+                 <label>Select Class:</label>
+                 <div class="custom-select-wrapper" id="adminQuizRecordsClassCustomSelect">
+                     <div class="custom-select-trigger compact-trigger" data-value="all">
+                         <span>All Classes (1–12)</span>
+                         <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                     </div>
+                     <div class="custom-select-options hidden">
+                         <div class="custom-option selected" data-value="all">All Classes (1–12)</div>
+                         <div class="custom-option" data-value="12">Class 12</div>
+                         <div class="custom-option" data-value="11">Class 11</div>
+                         <div class="custom-option" data-value="10">Class 10</div>
+                         <div class="custom-option" data-value="9">Class 9</div>
+                         <div class="custom-option" data-value="8">Class 8</div>
+                         <div class="custom-option" data-value="7">Class 7</div>
+                         <div class="custom-option" data-value="6">Class 6</div>
+                         <div class="custom-option" data-value="5">Class 5</div>
+                         <div class="custom-option" data-value="4">Class 4</div>
+                         <div class="custom-option" data-value="3">Class 3</div>
+                         <div class="custom-option" data-value="2">Class 2</div>
+                         <div class="custom-option" data-value="1">Class 1</div>
+                     </div>
+                     <input type="hidden" id="adminQuizRecordsClassSelector" value="all">
+                 </div>
+                 <button type="button" id="btnRefreshQuizRecords" class="btn-secondary-outline" style="margin-left:auto;">Refresh</button>
+             </div>
+
+                        <div class="users-dir-search-wrap" style="margin-bottom: 0;">
+                 <svg class="users-dir-search-icon" viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                     <circle cx="11" cy="11" r="8"></circle>
+                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                 </svg>
+                 <input type="text" id="adminQuizRecordsSearchInput" class="users-dir-search-input" placeholder="Search by student name, ID, or quiz title..." autocomplete="off">
+                 <button type="button" id="btnClearQuizRecordsSearch" class="users-dir-search-clear hidden" aria-label="Clear Search">&times;</button>
+             </div>
+
+             <div class="quiz-records-filter-grid" id="adminQuizRecordsFilterCards">
+                 <button type="button" class="quiz-filter-card active" data-record-filter="all">
+                     <span class="quiz-filter-card-label">All</span>
+                     <strong class="quiz-filter-card-count" id="quizRecCountAll">0</strong>
+                 </button>
+                 <button type="button" class="quiz-filter-card" data-record-filter="above90">
+                     <span class="quiz-filter-card-label">Above 90%</span>
+                     <strong class="quiz-filter-card-count" id="quizRecCountAbove90">0</strong>
+                 </button>
+                 <button type="button" class="quiz-filter-card" data-record-filter="above60">
+                     <span class="quiz-filter-card-label">Above 60%</span>
+                     <strong class="quiz-filter-card-count" id="quizRecCountAbove60">0</strong>
+                 </button>
+                 <button type="button" class="quiz-filter-card" data-record-filter="below60">
+                     <span class="quiz-filter-card-label">Below 60%</span>
+                     <strong class="quiz-filter-card-count" id="quizRecCountBelow60">0</strong>
+                 </button>
+             </div>
+         </div>
+
+               <div id="adminQuizRecordsListContainer" class="quiz-list-items">
+             <div class="admin-placeholder-box"><p>No submitted quiz records loaded yet.</p></div>
+         </div>
+     </div>
+ </div>
+
  <!-- View D: Admin Users Directory & Profile Page -->
  <div id="adminUsersDirectorySection" class="dashboard-shell hidden">
- <div class="dashboard-header">
+<div class="dashboard-header">
  <div>
  <h2>Users Directory</h2>
  <span id="usersDirCountBadge" class="admin-count-pill">0 Profiles</span>
@@ -655,10 +857,19 @@
  <strong id="usersDirProfileTotalExps" class="logs-kpi-val">0</strong>
  </div>
  <div class="logs-kpi-card">
- <span class="logs-kpi-label">Total Active Time</span>
- <strong id="usersDirProfileActiveMins" class="logs-kpi-val">0 mins</strong>
+ <span class="logs-kpi-label">Total Duration</span>
+ <strong id="usersDirProfileActiveMins" class="logs-kpi-val">0s</strong>
+ </div>
+ <div class="logs-kpi-card">
+ <span class="logs-kpi-label">Total Quiz Attempts</span>
+ <strong id="usersDirProfileQuizAttempts" class="logs-kpi-val">0</strong>
+ </div>
+ <div class="logs-kpi-card">
+ <span class="logs-kpi-label">Total Questions</span>
+ <strong id="usersDirProfileTotalQuestions" class="logs-kpi-val">0</strong>
  </div>
  </div>
+
 
  </div>
  </div>
@@ -736,8 +947,63 @@
             </div>
         </section>
 
-        <!-- Student Dashboard View -->
+                    <!-- Student Dashboard View -->
         <section id="studentDashboardView" class="view-panel hidden">
+            <!-- Student Left Navigation Drawer -->
+            <div id="studentNavDrawerOverlay" class="admin-drawer-overlay hidden">
+                <aside id="studentNavDrawer" class="admin-nav-drawer">
+                    <div class="admin-nav-drawer-header">
+                        <div class="admin-drawer-brand">
+                            <span class="admin-drawer-title">Student Station</span>
+                            <span class="badge-student">DIGILAB LEARNING</span>
+                        </div>
+                        <button type="button" id="btnCloseStudentDrawer" class="btn-close-drawer" aria-label="Close Sidebar">&times;</button>
+                    </div>
+                                        <nav class="admin-drawer-menu">
+                        <button type="button" class="admin-nav-item active" id="btnStudentNavHome">
+                            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                            </svg>
+                            <span>Home</span>
+                        </button>
+                        <button type="button" class="admin-nav-item" id="btnStudentNavLab">
+                            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M10 2v7.31"></path>
+                                <path d="M14 9.3V2"></path>
+                                <path d="M8.5 2h7"></path>
+                                <path d="M14 9.3a6.5 6.5 0 1 1-4 0"></path>
+                                <path d="M5.52 16h12.96"></path>
+                            </svg>
+                            <span>Lab</span>
+                        </button>
+
+                                              <button type="button" class="admin-nav-item" id="btnStudentNavQuizzes">
+                            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M9 11l3 3L22 4"></path>
+                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                            </svg>
+                            <span>Quizzes</span>
+                        </button>
+                                                <button type="button" class="admin-nav-item" id="btnStudentNavBadges">
+                            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="8" r="6"></circle>
+                                <path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path>
+                            </svg>
+                            <span>Badges</span>
+                        </button>
+                        <button type="button" class="admin-nav-item" id="btnStudentNavProfile">
+                            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="12" cy="7" r="4"></circle>
+                            </svg>
+                            <span>My Profile</span>
+                        </button>
+                    </nav>
+
+                </aside>
+            </div>
+
             <div class="dashboard-shell">
                 <div class="dashboard-header">
                     <div>
@@ -752,17 +1018,249 @@
                     </div>
                 </div>
 
-                <div id="studentSubjectsView" class="cards-grid"></div>
-
-                <div id="studentExperimentsView" class="hidden">
-                    <div class="sub-view-header">
-                        <h3 id="currentSelectedSubjectTitle">Laboratory Simulations</h3>
-                        <p id="currentSelectedSubjectSub">Select an authorized practical module to begin empirical tests.</p>
+                       <!-- Pane 0: Student Home Dashboard (Analytics & Current Month Badges) -->
+                <div id="studentHomePane">
+                    <!-- Top Priority: Ready to Claim Badges Banner -->
+                    <div id="studentHomeClaimBanner" class="student-home-claim-banner hidden">
+                        <div class="student-home-claim-head">
+                            <div class="student-home-claim-title-wrap">
+                                <span class="student-home-claim-title">Ready to Claim</span>
+                                <span id="studentHomeClaimCount" class="badges-stat-pill is-green">0 Pending</span>
+                            </div>
+                            <span class="badges-season-sub">Claim completed badges to save them permanently.</span>
+                        </div>
+                        <div id="studentHomeClaimList" class="student-home-claim-list"></div>
                     </div>
-                    <div id="studentExperimentCardsDeck" class="cards-grid"></div>
+
+                    <!-- Student Analytics KPI Cards -->
+                    <div class="logs-kpi-grid student-home-kpi-grid">
+                        <div class="logs-kpi-card">
+                            <span class="logs-kpi-label">Active Time (Month)</span>
+                            <strong id="studentHomeActiveTime" class="logs-kpi-val">0m</strong>
+                        </div>
+                        <div class="logs-kpi-card">
+                            <span class="logs-kpi-label">Current Streak</span>
+                            <strong id="studentHomeStreak" class="logs-kpi-val">0d</strong>
+                        </div>
+                        <div class="logs-kpi-card">
+                            <span class="logs-kpi-label">Quiz Attempts</span>
+                            <strong id="studentHomeQuizAttempts" class="logs-kpi-val">0</strong>
+                        </div>
+                        <div class="logs-kpi-card">
+                            <span class="logs-kpi-label">Mastery Score</span>
+                            <strong id="studentHomeMasteryScore" class="logs-kpi-val">0%</strong>
+                        </div>
+                    </div>
+
+                    <!-- Current Month Badges Overview -->
+                    <div class="student-home-section">
+                        <div class="student-home-section-head">
+                            <div>
+                                <h3>My Badges</h3>
+                                <span id="studentHomeMonthLabel" class="badges-season-sub">Current Month</span>
+                            </div>
+                            <button type="button" id="btnStudentHomeViewAllBadges" class="btn-home-view-all">View All →</button>
+                        </div>
+                        <div id="studentHomeBadgesGrid" class="badges-grid">
+                            <div class="admin-placeholder-box"><p>Loading current month badges...</p></div>
+                        </div>
+                    </div>
                 </div>
+
+                <!-- Pane 1: Student Practicals (Subjects & Experiments) -->
+                <div id="studentLabsPane" class="hidden">
+             <div id="studentSubjectsView" class="cards-grid"></div>
+
+                    <div id="studentExperimentsView" class="hidden">
+                        <div class="sub-view-header">
+                            <h3 id="currentSelectedSubjectTitle">Laboratory Simulations</h3>
+                            <p id="currentSelectedSubjectSub">Select an authorized practical module to begin empirical tests.</p>
+                        </div>
+                        <div id="studentExperimentCardsDeck" class="cards-grid"></div>
+                    </div>
+                </div>
+
+                <!-- Pane 2: Student Quizzes (Bound to Unlocked Experiments) -->
+                <div id="studentQuizzesPane" class="hidden">
+                    <p class="quiz-binding-note">Only quizzes linked to unlocked practicals are available here.</p>
+
+                                      <!-- Translucent SubTabs: List, Conduct & History -->
+                    <div class="quiz-translucent-subtabs" id="studentQuizSubtabsBar" data-tabs="3" data-active-index="0" role="tablist" aria-label="Student Quiz Sections">
+                        <div class="quiz-subtab-slider-thumb" aria-hidden="true"></div>
+                        <button type="button" class="quiz-subtab-btn active" id="btnStudentQuizSubtabList" data-subtab="list" role="tab" aria-selected="true">
+                            List
+                        </button>
+                        <button type="button" class="quiz-subtab-btn" id="btnStudentQuizSubtabConduct" data-subtab="conduct" role="tab" aria-selected="false">
+                            Conduct
+                        </button>
+                        <button type="button" class="quiz-subtab-btn" id="btnStudentQuizSubtabHistory" data-subtab="history" role="tab" aria-selected="false">
+                            History
+                        </button>
+                    </div>
+
+
+                    <!-- SubTab 1: List (Unlocked Quizzes by Subject) -->
+                    <div id="studentQuizListPane" class="quiz-subtab-pane">
+                        <div class="filter-bar" style="margin-bottom: 12px;">
+                            <label>Subject:</label>
+                            <div class="custom-select-wrapper" id="studentQuizListSubjectCustomSelect">
+                                <div class="custom-select-trigger compact-trigger" data-value="all">
+                                    <span>All Subjects</span>
+                                    <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                                </div>
+                                <div class="custom-select-options hidden">
+                                    <div class="custom-option selected" data-value="all">All Subjects</div>
+                                    <div class="custom-option" data-value="Science 1">Science 1</div>
+                                    <div class="custom-option" data-value="Science 2">Science 2</div>
+                                    <div class="custom-option" data-value="Physics">Physics</div>
+                                    <div class="custom-option" data-value="Chemistry">Chemistry</div>
+                                    <div class="custom-option" data-value="Biology">Biology</div>
+                                    <div class="custom-option" data-value="Mathematics">Mathematics</div>
+                                    <div class="custom-option" data-value="General Science">General Science</div>
+                                </div>
+                                <input type="hidden" id="studentQuizListSubjectSelector" value="all">
+                            </div>
+                        </div>
+
+                        <div id="studentQuizListContainer" class="quiz-subjects-stack">
+                            <div class="admin-placeholder-box"><p>Loading unlocked quizzes...</p></div>
+                        </div>
+                    </div>
+
+                    <!-- SubTab 2: Conduct (Subject -> Setup -> Quiz Runner) -->
+                    <div id="studentQuizConductPane" class="quiz-subtab-pane hidden">
+                        <div class="quiz-conduct-topbar">
+                            <button type="button" id="btnStudentQuizBackToSubjects" class="btn-breadcrumb hidden">
+                                <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                                Back to Subjects
+                            </button>
+                        </div>
+
+                                                <div id="studentQuizConductSubjectsView" class="cards-grid"></div>
+                        <div id="studentQuizRunnerContainer" class="quiz-runner-shell hidden"></div>
+                    </div>
+
+                                       <!-- SubTab 3: History (Cached Student Quiz Attempts) -->
+                    <div id="studentQuizHistoryPane" class="quiz-subtab-pane hidden">
+                        <div id="studentQuizHistoryListContainer" class="quiz-list-items">
+                            <div class="admin-placeholder-box"><p>No quiz history recorded yet.</p></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pane 3: Student Read-Only Profile -->
+                <div id="studentProfilePane" class="hidden">
+                    <div class="users-profile-card">
+                        <div class="users-profile-hero">
+                            <div id="studentProfileAvatar" class="logs-avatar logs-avatar-lg">ST</div>
+                            <div class="logs-hero-info">
+                                <h3 id="studentProfileName">Student Name</h3>
+                                <div class="logs-hero-meta">
+                                    <span class="badge-student">STUDENT</span>
+                                    <span id="studentProfileStatusBadge" class="badge-student">ACTIVE</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="users-profile-info-grid">
+                            <div class="users-info-tile">
+                                <span class="logs-kpi-label">Username / ID</span>
+                                <strong id="studentProfileUsername" class="users-info-val">-</strong>
+                            </div>
+                            <div class="users-info-tile">
+                                <span class="logs-kpi-label">Class</span>
+                                <strong id="studentProfileClass" class="users-info-val">-</strong>
+                            </div>
+                            <div class="users-info-tile">
+                                <span class="logs-kpi-label">Contact Number</span>
+                                <strong id="studentProfilePhone" class="users-info-val">-</strong>
+                            </div>
+                            <div class="users-info-tile">
+                                <span class="logs-kpi-label">Email Address</span>
+                                <strong id="studentProfileEmail" class="users-info-val">-</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="logs-kpi-grid">
+                        <div class="logs-kpi-card">
+                            <span class="logs-kpi-label">Total Experiments</span>
+                            <strong id="studentProfileTotalExps" class="logs-kpi-val">0</strong>
+                        </div>
+                        <div class="logs-kpi-card">
+                            <span class="logs-kpi-label">Total Quiz Attempts</span>
+                            <strong id="studentProfileTotalAttempts" class="logs-kpi-val">0</strong>
+                        </div>
+                        <div class="logs-kpi-card">
+                            <span class="logs-kpi-label">Total Questions</span>
+                            <strong id="studentProfileTotalQuestions" class="logs-kpi-val">0</strong>
+                        </div>
+                                                <div class="logs-kpi-card">
+                            <span class="logs-kpi-label">Mastery Score</span>
+                            <strong id="studentProfileMasteryScore" class="logs-kpi-val">0%</strong>
+                        </div>
+                    </div>
+
+
+                    <div class="profile-badges-section">
+                        <div class="profile-badges-header">
+                            <h3>Claimed Badges</h3>
+                            <span id="studentProfileClaimedCount" class="admin-count-pill">0 Badges</span>
+                        </div>
+                        <div id="studentProfileClaimedBadgesContainer">
+                            <div class="admin-placeholder-box"><p>No badges claimed yet. Complete monthly goals in the Badges tab and claim them.</p></div>
+                        </div>
+                    </div>
+                </div>
+
+                            <!-- Pane 4: Student Monthly Badges -->
+                <div id="studentBadgesPane" class="hidden">
+                    <div class="badges-season-banner">
+                        <div class="badges-banner-top-row">
+                            <div class="badges-season-info">
+                                <h3 class="badges-season-title" id="studentBadgesSeasonTitle">January 2027</h3>
+                                <span class="badges-season-sub">Progress resets every month. Claim completed badges to save them permanently.</span>
+                            </div>
+                            <button type="button" id="btnOpenClaimedBadgesModal" class="btn-claimed-badges-icon" title="Claimed Badges" aria-label="View Claimed Badges">
+                                <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="12" cy="8" r="6"></circle>
+                                    <path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path>
+                                </svg>
+                                <span id="studentBadgesClaimedIconCount" class="claimed-icon-count">0</span>
+                            </button>
+                        </div>
+                        <div class="badges-season-stats">
+                            <span id="studentBadgesStreakPill" class="badges-stat-pill">Streak: 0d</span>
+                            <span id="studentBadgesTimePill" class="badges-stat-pill">Active: 0m</span>
+                            <span id="studentBadgesClaimedPill" class="badges-stat-pill is-green">Claimed: 0</span>
+                        </div>
+                    </div>
+
+                    <!-- Translucent SubTabs: Time, Streak & Quiz -->
+                    <div class="quiz-translucent-subtabs" id="studentBadgesSubtabsBar" data-tabs="3" data-active-index="0" role="tablist" aria-label="Badge Categories">
+                        <div class="quiz-subtab-slider-thumb" aria-hidden="true"></div>
+                        <button type="button" class="quiz-subtab-btn active" id="btnBadgeSubtabTime" data-badge-tab="time" role="tab" aria-selected="true">
+                            Time
+                        </button>
+                        <button type="button" class="quiz-subtab-btn" id="btnBadgeSubtabStreak" data-badge-tab="streak" role="tab" aria-selected="false">
+                            Streak
+                        </button>
+                        <button type="button" class="quiz-subtab-btn" id="btnBadgeSubtabQuiz" data-badge-tab="quiz" role="tab" aria-selected="false">
+                            Quiz
+                        </button>
+                    </div>
+
+                    <div id="studentBadgesListContainer" class="badges-slide-stage">
+                        <div class="admin-placeholder-box"><p>Loading badges...</p></div>
+                    </div>
+                </div>
+
             </div>
         </section>
+
+
+
+
 
         <!-- Simulation Workspace View -->
         <section id="simulationWorkspaceView" class="view-panel hidden">
@@ -1289,6 +1787,25 @@
  </div>
  </div>
 
+ <!-- Modal: Student Claimed Badges History -->
+ <div id="modalStudentClaimedBadges" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="claimedBadgesModalTitle">
+ <div class="modal-card claimed-badges-modal-card">
+ <div class="modal-header">
+ <div class="modal-header-title">
+ <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <circle cx="12" cy="8" r="6"></circle>
+ <path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path>
+ </svg>
+ <h3 id="claimedBadgesModalTitle">Claimed Badges</h3>
+ </div>
+ <button type="button" class="btn-close-modal" data-modal="modalStudentClaimedBadges">&times;</button>
+ </div>
+ <div id="studentClaimedBadgesModalBody" class="claimed-badges-modal-body">
+ <div class="admin-placeholder-box"><p>No badges claimed yet.</p></div>
+ </div>
+ </div>
+ </div>
+
  <!-- Modal: Laboratory Settings & Graphics Preferences -->
 
 
@@ -1516,7 +2033,7 @@
  </div>
 
   <!-- Application Module Entry -->
- <script type="module" src="./core/app.js?v=2"></script>
+ <script type="module" src="./core/app.js?v=3"></script>
 
 
 </body>
