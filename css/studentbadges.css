@@ -1,0 +1,600 @@
+/* DIGILAB Monthly Seasonal Badges & Profile Archive Styles */
+
+.badges-season-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+    border-radius: 14px;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.08));
+}
+
+.badges-banner-top-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.btn-claimed-badges-icon {
+    position: relative;
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.14);
+    color: #10b981;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-claimed-badges-icon:hover {
+    transform: translateY(-1px);
+    background: rgba(16, 185, 129, 0.24);
+    box-shadow: 0 6px 16px rgba(16, 185, 129, 0.22);
+}
+
+.claimed-icon-count {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #10b981;
+    color: #ffffff;
+    font-size: 0.65rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--bg-secondary);
+}
+
+
+.badges-season-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.badges-season-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.badges-season-sub {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.badges-season-stats {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.badges-stat-pill {
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+}
+
+.badges-stat-pill.is-green {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.4);
+    color: #10b981;
+}
+
+.badges-category-section {
+    margin-bottom: 22px;
+}
+
+.badges-category-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.badges-category-header h3 {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.badges-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+}
+
+.badge-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 14px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.badge-card.is-claimable {
+    border-color: rgba(16, 185, 129, 0.65);
+    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.16);
+}
+
+.badge-card.is-claimed {
+    border-color: rgba(56, 189, 248, 0.45);
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.08), var(--bg-secondary));
+}
+
+.badge-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.badge-card-lead {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+}
+
+.badge-icon-box {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    color: var(--text-muted);
+}
+
+.badge-icon-box.is-bronze {
+    background: rgba(217, 119, 6, 0.14);
+    border-color: rgba(217, 119, 6, 0.35);
+    color: #f59e0b;
+}
+
+.badge-icon-box.is-silver {
+    background: rgba(148, 163, 184, 0.16);
+    border-color: rgba(148, 163, 184, 0.4);
+    color: #cbd5e1;
+}
+
+.badge-icon-box.is-gold {
+    background: rgba(234, 179, 8, 0.16);
+    border-color: rgba(234, 179, 8, 0.42);
+    color: #facc15;
+}
+
+.badge-icon-box.is-platinum {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.42);
+    color: #38bdf8;
+}
+
+.badge-icon-box.is-diamond {
+    background: rgba(168, 85, 247, 0.18);
+    border-color: rgba(168, 85, 247, 0.45);
+    color: #c084fc;
+}
+
+.badges-slide-stage {
+    overflow: hidden;
+}
+
+.badges-grid.slide-from-right {
+    animation: badgesSlideFromRight 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.badges-grid.slide-from-left {
+    animation: badgesSlideFromLeft 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes badgesSlideFromRight {
+    from {
+        opacity: 0;
+        transform: translateX(28px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes badgesSlideFromLeft {
+    from {
+        opacity: 0;
+        transform: translateX(-28px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.badge-card-title-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.badge-card-name {
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.badge-card-desc {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    line-height: 1.35;
+}
+
+.badge-tier-chip {
+    flex-shrink: 0;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 0.66rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    border: 1px solid transparent;
+}
+
+.badge-tier-bronze {
+    background: rgba(217, 119, 6, 0.16);
+    color: #f59e0b;
+    border-color: rgba(217, 119, 6, 0.35);
+}
+
+.badge-tier-silver {
+    background: rgba(148, 163, 184, 0.18);
+    color: #cbd5e1;
+    border-color: rgba(148, 163, 184, 0.4);
+}
+
+.badge-tier-gold {
+    background: rgba(234, 179, 8, 0.18);
+    color: #facc15;
+    border-color: rgba(234, 179, 8, 0.42);
+}
+
+.badge-tier-platinum {
+    background: rgba(56, 189, 248, 0.18);
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.42);
+}
+
+.badge-tier-diamond {
+    background: rgba(168, 85, 247, 0.2);
+    color: #c084fc;
+    border-color: rgba(168, 85, 247, 0.45);
+}
+
+/* Green Progress Bar */
+.badge-progress-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.badge-progress-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.badge-progress-track {
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.18);
+    overflow: hidden;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.badge-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #10b981, #22c55e);
+    transition: width 0.3s ease;
+}
+
+.badge-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.btn-claim-badge {
+    width: 100%;
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(16, 185, 129, 0.5);
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #ffffff;
+    font-size: 0.82rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-claim-badge:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(16, 185, 129, 0.3);
+}
+
+.btn-claim-badge:disabled {
+    cursor: default;
+    opacity: 0.6;
+    background: var(--bg-primary);
+    border-color: var(--border-color);
+    color: var(--text-muted);
+    box-shadow: none;
+}
+
+.btn-claim-badge.is-claimed {
+    opacity: 1;
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #38bdf8;
+}
+
+/* Profile Permanent Claimed Badges Archive (Grouped by Month) */
+.profile-badges-section {
+    margin-top: 18px;
+    padding: 16px;
+    border-radius: 14px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+}
+
+.profile-badges-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.profile-badges-header h3 {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.profile-season-group {
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    margin-bottom: 10px;
+}
+
+.profile-season-group:last-child {
+    margin-bottom: 0;
+}
+
+.profile-season-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: var(--accent-cyan);
+    margin-bottom: 10px;
+}
+
+.profile-claimed-badges-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.profile-claimed-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+.profile-claimed-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-primary);
+    color: #10b981;
+}
+
+.profile-claimed-icon svg {
+    width: 14px;
+    height: 14px;
+}
+
+.claimed-badges-modal-card {
+    max-width: 520px;
+    width: 94%;
+    max-height: 82vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.claimed-badges-modal-body {
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+/* Student Home Page: Ready-to-Claim Banner & Current Month Badges */
+.student-home-claim-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 15px 16px;
+    margin-bottom: 16px;
+    border-radius: 14px;
+    border: 1px solid rgba(16, 185, 129, 0.5);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(34, 197, 94, 0.08));
+    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.14);
+}
+
+.student-home-claim-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.student-home-claim-title-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.student-home-claim-title {
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.student-home-claim-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.student-home-claim-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    background: var(--bg-secondary);
+}
+
+.student-home-claim-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.student-home-claim-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.student-home-claim-name {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.student-home-claim-desc {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+}
+
+.btn-home-claim-quick {
+    flex-shrink: 0;
+    padding: 7px 14px;
+    border-radius: 9px;
+    border: 1px solid rgba(16, 185, 129, 0.5);
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #ffffff;
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-home-claim-quick:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 5px 14px rgba(16, 185, 129, 0.28);
+}
+
+.student-home-kpi-grid {
+    margin-bottom: 18px;
+}
+
+.student-home-section {
+    padding: 16px;
+    border-radius: 14px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+}
+
+.student-home-section-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.student-home-section-head h3 {
+    margin: 0 0 2px;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.btn-home-view-all {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    color: var(--accent-cyan);
+    font-size: 0.76rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.btn-home-view-all:hover {
+    border-color: var(--accent-cyan);
+    transform: translateY(-1px);
+}
