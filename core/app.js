@@ -24,6 +24,16 @@ import {
 } from "./firebase.js";
 import { DigiLabEngine } from "./engine.js";
 import { DigiLabUIManager } from "./ui-manager.js";
+import { loadAllQuizzes, getQuizzesForClass, buildQuizSession } from "../quiz/registry.js";
+import {
+    saveStudentQuizHistory,
+    saveStudentQuizHistoryBulk,
+    getStudentQuizHistory,
+    markQuizHistorySubmitted,
+    getStudentHistorySynced,
+    setStudentHistorySynced,
+    clearStudentCache
+} from "./student-cache.js";
 import {
     showNativeAlert,
     showNativeConfirm,
@@ -32,6 +42,25 @@ import {
     updateNativeDateTrigger,
     updateNativeTimeTrigger
 } from "./native-ui.js";
+import {
+    normalizeSubjectKey,
+    isSubjectMatch,
+    populateCustomSubjectSelect
+} from "./subjects.js";
+import {
+    getCurrentSeasonKey,
+    formatSeasonLabel,
+    loadBadgeState,
+    addStudentSeasonDuration,
+    recordStudentDailyStreak,
+    evaluateBadgesForSeason,
+    claimStudentBadge,
+    getClaimedBadgesGroupedBySeason,
+    getBadgeIconSvg
+} from "./badges.js";
+
+
+
 
 class DigiLabApp {
     constructor() {
@@ -50,9 +79,37 @@ class DigiLabApp {
         this.selectedSubjectTitle = 'Science Part 1';
         this.isHandlingPopState = false;
 
-                      // Dynamically loaded ONLY after verifying SUPER_ADMIN or admin role
+                             // Dynamically loaded ONLY after verifying SUPER_ADMIN or admin role
         this.adminControls = null;
         this.activeExpLangPolicy = 'both';
+
+        // Student Quizzes state (strictly bound to unlocked experiments)
+        this.studentMainSection = 'labs';
+        this.studentQuizSubtab = 'list';
+        this.studentUnlockedQuizzes = [];
+        this.studentExamLocked = false;
+        this.studentSetupQuizTarget = null;
+        this.studentQuizOptions = {
+            language: 'en',
+            difficulty: 'all',
+            count: 10
+        };
+        
+              this.studentActiveQuiz = null;
+        this.studentActiveQuizIndex = 0;
+        this.studentActiveQuizAnswers = {};
+        this.studentActiveQuizSubmitted = false;
+        this.studentActiveQuizRecord = null;
+        this.studentQuizSubmitBusy = false;
+        this.studentQuizSubmitMessage = '';
+        this.studentQuizSubmitStatus = 'info';
+           this.studentHistoryCache = [];
+        this.studentLastHistoryEntryId = null;
+        this.lastBadgeTimeFlushMs = null;
+        this.studentBadgeCategory = 'time';
+        this.studentBadgeCategoryIndex = 0;
+        this.studentBadgeSlideDir = '';
+
 
           
               // Session audit state (RTDB live token + Firestore permanent log + local foreground heartbeat)
@@ -136,18 +193,35 @@ class DigiLabApp {
             btnResetLabSettings: document.getElementById('btnResetLabSettings'),
             btnDoneLabSettings: document.getElementById('btnDoneLabSettings'),
 
-            // Admin Drawer & Sections
+                       // Admin Drawer & Sections
             adminHamburgerBtn: document.getElementById('adminHamburgerBtn'),
             adminNavDrawerOverlay: document.getElementById('adminNavDrawerOverlay'),
             btnCloseAdminDrawer: document.getElementById('btnCloseAdminDrawer'),
-                                 btnAdminNavUsers: document.getElementById('btnAdminNavUsers'),
+            btnAdminNavHome: document.getElementById('btnAdminNavHome'),
+            btnAdminNavUsers: document.getElementById('btnAdminNavUsers'),
             btnAdminNavAccessLab: document.getElementById('btnAdminNavAccessLab'),
             btnAdminNavUsersDirectory: document.getElementById('btnAdminNavUsersDirectory'),
             btnAdminNavLogs: document.getElementById('btnAdminNavLogs'),
+            btnAdminNavQuizzes: document.getElementById('btnAdminNavQuizzes'),
+            adminHomeSection: document.getElementById('adminHomeSection'),
             adminUsersManagementSection: document.getElementById('adminUsersManagementSection'),
             adminAccessLabSection: document.getElementById('adminAccessLabSection'),
             adminUsersDirectorySection: document.getElementById('adminUsersDirectorySection'),
             adminLogsSection: document.getElementById('adminLogsSection'),
+            adminQuizzesSection: document.getElementById('adminQuizzesSection'),
+            adminQuizCountBadge: document.getElementById('adminQuizCountBadge'),
+            btnQuizSubtabList: document.getElementById('btnQuizSubtabList'),
+            btnQuizSubtabConduct: document.getElementById('btnQuizSubtabConduct'),
+            adminQuizListPane: document.getElementById('adminQuizListPane'),
+            adminQuizConductPane: document.getElementById('adminQuizConductPane'),
+            adminQuizListClassSelector: document.getElementById('adminQuizListClassSelector'),
+            adminQuizListContainer: document.getElementById('adminQuizListContainer'),
+            adminQuizConductHeaderBar: document.getElementById('adminQuizConductHeaderBar'),
+            adminQuizConductClassBar: document.getElementById('adminQuizConductClassBar'),
+            adminQuizConductClassSelector: document.getElementById('adminQuizConductClassSelector'),
+            btnAdminQuizBackToSubjects: document.getElementById('btnAdminQuizBackToSubjects'),
+            adminQuizConductSubjectsView: document.getElementById('adminQuizConductSubjectsView'),
+            adminQuizRunnerContainer: document.getElementById('adminQuizRunnerContainer'),
 
             // Admin Session Logs & Analytics View
             logsCacheStatusBadge: document.getElementById('logsCacheStatusBadge'),
@@ -302,9 +376,71 @@ teachersTableBody: document.getElementById('teachersTableBody'),
             teacherTabs: document.querySelectorAll('.teacher-tab-btn'),
             teacherTabContents: document.querySelectorAll('.teacher-tab-content'),
 
-            // Student Station
+                          // Student Station, Left Drawer & Quizzes
+            studentHamburgerBtn: document.getElementById('studentHamburgerBtn'),
+            studentNavDrawerOverlay: document.getElementById('studentNavDrawerOverlay'),
+            btnCloseStudentDrawer: document.getElementById('btnCloseStudentDrawer'),
+                          btnStudentNavHome: document.getElementById('btnStudentNavHome'),
+            btnStudentNavLab: document.getElementById('btnStudentNavLab'),
+            btnStudentNavQuizzes: document.getElementById('btnStudentNavQuizzes'),
+            btnStudentNavBadges: document.getElementById('btnStudentNavBadges'),
+            btnStudentNavProfile: document.getElementById('btnStudentNavProfile'),
             studentClassDisplay: document.getElementById('studentClassDisplay'),
-            studentSubjectsView: document.getElementById('studentSubjectsView'),
+            studentHomePane: document.getElementById('studentHomePane'),
+            studentHomeClaimBanner: document.getElementById('studentHomeClaimBanner'),
+            studentHomeClaimCount: document.getElementById('studentHomeClaimCount'),
+            studentHomeClaimList: document.getElementById('studentHomeClaimList'),
+            studentHomeActiveTime: document.getElementById('studentHomeActiveTime'),
+            studentHomeStreak: document.getElementById('studentHomeStreak'),
+            studentHomeQuizAttempts: document.getElementById('studentHomeQuizAttempts'),
+            studentHomeMasteryScore: document.getElementById('studentHomeMasteryScore'),
+            studentHomeMonthLabel: document.getElementById('studentHomeMonthLabel'),
+            btnStudentHomeViewAllBadges: document.getElementById('btnStudentHomeViewAllBadges'),
+            studentHomeBadgesGrid: document.getElementById('studentHomeBadgesGrid'),
+            studentLabsPane: document.getElementById('studentLabsPane'),
+studentQuizzesPane: document.getElementById('studentQuizzesPane'),
+            studentBadgesPane: document.getElementById('studentBadgesPane'),
+            studentProfilePane: document.getElementById('studentProfilePane'),
+                        studentBadgesSeasonTitle: document.getElementById('studentBadgesSeasonTitle'),
+            btnOpenClaimedBadgesModal: document.getElementById('btnOpenClaimedBadgesModal'),
+            studentBadgesClaimedIconCount: document.getElementById('studentBadgesClaimedIconCount'),
+            studentBadgesStreakPill: document.getElementById('studentBadgesStreakPill'),
+            studentBadgesTimePill: document.getElementById('studentBadgesTimePill'),
+            studentBadgesClaimedPill: document.getElementById('studentBadgesClaimedPill'),
+            studentBadgesSubtabsBar: document.getElementById('studentBadgesSubtabsBar'),
+            btnBadgeSubtabTime: document.getElementById('btnBadgeSubtabTime'),
+            btnBadgeSubtabStreak: document.getElementById('btnBadgeSubtabStreak'),
+            btnBadgeSubtabQuiz: document.getElementById('btnBadgeSubtabQuiz'),
+            studentBadgesListContainer: document.getElementById('studentBadgesListContainer'),
+            modalStudentClaimedBadges: document.getElementById('modalStudentClaimedBadges'),
+            studentClaimedBadgesModalBody: document.getElementById('studentClaimedBadgesModalBody'),
+studentProfileClaimedCount: document.getElementById('studentProfileClaimedCount'),
+            studentProfileClaimedBadgesContainer: document.getElementById('studentProfileClaimedBadgesContainer'),
+    studentProfileAvatar: document.getElementById('studentProfileAvatar'),
+            studentProfileName: document.getElementById('studentProfileName'),
+            studentProfileStatusBadge: document.getElementById('studentProfileStatusBadge'),
+            studentProfileUsername: document.getElementById('studentProfileUsername'),
+            studentProfileClass: document.getElementById('studentProfileClass'),
+            studentProfilePhone: document.getElementById('studentProfilePhone'),
+            studentProfileEmail: document.getElementById('studentProfileEmail'),
+            studentProfileTotalExps: document.getElementById('studentProfileTotalExps'),
+            studentProfileTotalAttempts: document.getElementById('studentProfileTotalAttempts'),
+            studentProfileTotalQuestions: document.getElementById('studentProfileTotalQuestions'),
+            studentProfileMasteryScore: document.getElementById('studentProfileMasteryScore'),
+ studentQuizSubtabsBar: document.getElementById('studentQuizSubtabsBar'),
+                   btnStudentQuizSubtabList: document.getElementById('btnStudentQuizSubtabList'),
+            btnStudentQuizSubtabConduct: document.getElementById('btnStudentQuizSubtabConduct'),
+            btnStudentQuizSubtabHistory: document.getElementById('btnStudentQuizSubtabHistory'),
+            studentQuizListPane: document.getElementById('studentQuizListPane'),
+            studentQuizConductPane: document.getElementById('studentQuizConductPane'),
+            studentQuizHistoryPane: document.getElementById('studentQuizHistoryPane'),
+            studentQuizHistoryListContainer: document.getElementById('studentQuizHistoryListContainer'),
+            studentQuizListSubjectSelector: document.getElementById('studentQuizListSubjectSelector'),
+            studentQuizListContainer: document.getElementById('studentQuizListContainer'),
+            btnStudentQuizBackToSubjects: document.getElementById('btnStudentQuizBackToSubjects'),
+            studentQuizConductSubjectsView: document.getElementById('studentQuizConductSubjectsView'),
+            studentQuizRunnerContainer: document.getElementById('studentQuizRunnerContainer'),
+    studentSubjectsView: document.getElementById('studentSubjectsView'),
             studentExperimentsView: document.getElementById('studentExperimentsView'),
             studentExperimentCardsDeck: document.getElementById('studentExperimentCardsDeck'),
             studentBreadcrumbContainer: document.getElementById('studentBreadcrumbContainer'),
@@ -527,9 +663,13 @@ teachersTableBody: document.getElementById('teachersTableBody'),
                 if (this.dom.apparatusDrawerOverlay && !this.dom.apparatusDrawerOverlay.classList.contains('hidden')) {
                     this.closeApparatusDrawer();
                 }
-                if (this.dom.adminNavDrawerOverlay && !this.dom.adminNavDrawerOverlay.classList.contains('hidden')) {
+                             if (this.dom.adminNavDrawerOverlay && !this.dom.adminNavDrawerOverlay.classList.contains('hidden')) {
                     this.dom.adminNavDrawerOverlay.classList.add('hidden');
                 }
+                if (this.dom.studentNavDrawerOverlay && !this.dom.studentNavDrawerOverlay.classList.contains('hidden')) {
+                    this.dom.studentNavDrawerOverlay.classList.add('hidden');
+                }
+
 
                 // If currently inside Simulation Workspace, exit cleanly back to subject practicals
                 if (document.body.classList.contains('in-simulation')) {
@@ -664,17 +804,23 @@ teachersTableBody: document.getElementById('teachersTableBody'),
 
        initSessionLifecycleListeners() {
         // Flush duration & experiments when app is hidden; resume local heartbeat & active experiment timer when visible
-        document.addEventListener('visibilitychange', () => {
+               document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden' && this.activeSession) {
+                this.flushStudentBadgeActiveTime(false);
                 this.pauseActiveExperimentTimer();
                 this.stopSessionHeartbeat();
                 this.flushSessionToFirestore(false);
             } else if (document.visibilityState === 'visible' && this.activeSession) {
+                if (this.userRole === 'student') {
+                    this.lastBadgeTimeFlushMs = Date.now();
+                    recordStudentDailyStreak(this.currentUser?.uid);
+                }
                 this.resumeActiveExperimentTimer();
                 this.saveSessionBackup();
                 this.startSessionHeartbeat();
             }
         });
+
 
         window.addEventListener('pagehide', () => {
             this.pauseActiveExperimentTimer();
@@ -926,6 +1072,16 @@ teachersTableBody: document.getElementById('teachersTableBody'),
             index: this.activeSession.experiments.length - 1,
             startedAtMs: document.visibilityState === 'visible' ? Date.now() : null
         };
+              if (this.userRole === 'student' && this.currentUser?.uid) {
+            try {
+                const countKey = `digilab_student_exp_count_${this.currentUser.uid}`;
+                const nextCount = (Number(localStorage.getItem(countKey)) || 0) + 1;
+                localStorage.setItem(countKey, String(nextCount));
+            } catch (err) {
+                console.warn('Unable to update local experiment count:', err);
+            }
+        }
+
         this.activeSession.lastSeenTimestamp = Date.now();
         this.saveSessionBackup();
     }
@@ -933,6 +1089,7 @@ teachersTableBody: document.getElementById('teachersTableBody'),
     /**
      * Pauses the active experiment timer and commits elapsed foreground seconds to localStorage.
      */
+
     pauseActiveExperimentTimer() {
         if (!this.activeSession || !this.activeExperimentTracker) return;
         const { index, startedAtMs } = this.activeExperimentTracker;
@@ -1014,8 +1171,22 @@ teachersTableBody: document.getElementById('teachersTableBody'),
     /**
      * Ends session cleanly on logout: commits active experiment duration, deletes RTDB token, keeps Firestore log.
      */
+      flushStudentBadgeActiveTime(restartClock = true) {
+        if (this.userRole !== 'student' || !this.currentUser?.uid) return;
+        const nowMs = Date.now();
+        if (this.lastBadgeTimeFlushMs) {
+            // Cap a single flush chunk to 4 hours to protect against sleep/clock jumps
+            const elapsedSecs = Math.min(14400, Math.max(0, Math.floor((nowMs - this.lastBadgeTimeFlushMs) / 1000)));
+            if (elapsedSecs > 0) {
+                addStudentSeasonDuration(this.currentUser.uid, elapsedSecs);
+            }
+        }
+        this.lastBadgeTimeFlushMs = restartClock && document.visibilityState === 'visible' ? nowMs : null;
+    }
+
     async endUserSessionOnLogout() {
         if (!this.activeSession) return;
+        this.flushStudentBadgeActiveTime(false);
         this.commitActiveExperimentTimer();
         this.stopSessionHeartbeat();
         const { uid, token } = this.activeSession;
@@ -1112,16 +1283,14 @@ teachersTableBody: document.getElementById('teachersTableBody'),
                this.registeredCatalog = Array.from(catalogMap.values());
     }
 
-    normalizeSubjectKey(str) {
-
-        if (!str) return '';
-        return str.toLowerCase().replace(/part\s*/g, '').replace(/[-\s]/g, '');
+       normalizeSubjectKey(str) {
+        return normalizeSubjectKey(str);
     }
 
     isSubjectMatch(expSubject, targetSubjectId) {
-        if (targetSubjectId === "General Science" || expSubject === "General Science") return true;
-        return this.normalizeSubjectKey(expSubject) === this.normalizeSubjectKey(targetSubjectId);
+        return isSubjectMatch(expSubject, targetSubjectId);
     }
+
 
     // ========================================================
     // EVENT BINDINGS & SIMULATION INFRASTRUCTURE
@@ -1284,8 +1453,7 @@ teachersTableBody: document.getElementById('teachersTableBody'),
             } catch (err) {}
             this.showOfflineBlocker(true, "Please close this window or app manually and reconnect to the internet.");
         });
-
-                  this.dom.logoutBtn?.addEventListener('click', async () => {
+        this.dom.logoutBtn?.addEventListener('click', async () => {
             this.exitSimulation();
             this.stopSuspensionCountdown();
             await this.endUserSessionOnLogout();
@@ -1293,9 +1461,13 @@ teachersTableBody: document.getElementById('teachersTableBody'),
                 await this.adminControls.cleanupOnLogout();
                 this.adminControls = null;
             }
+            await clearStudentCache();
+            this.studentHistoryCache = [];
+            this.studentLastHistoryEntryId = null;
             await signOut(auth);
             this.resetToAuthView();
         });
+
 
         // Suspended Screen Three-Dot Menu (Logout Only) & Expired Retry
         this.dom.suspendedMenuBtn?.addEventListener('click', (e) => {
@@ -1353,10 +1525,98 @@ teachersTableBody: document.getElementById('teachersTableBody'),
             this.loadTeacherStudents(cls);
         });
 
-        // Student Breadcrumb
+              // Student Breadcrumb
         this.dom.btnBackToSubjects?.addEventListener('click', () => {
             this.showStudentSubjectsView();
         });
+
+              // Student Left Drawer Navigation (Lab | Quizzes)
+        this.dom.studentHamburgerBtn?.addEventListener('click', () => {
+            this.dom.studentNavDrawerOverlay?.classList.remove('hidden');
+        });
+        this.dom.btnCloseStudentDrawer?.addEventListener('click', () => {
+            this.dom.studentNavDrawerOverlay?.classList.add('hidden');
+        });
+        this.dom.studentNavDrawerOverlay?.addEventListener('click', (e) => {
+            if (e.target === this.dom.studentNavDrawerOverlay) {
+                this.dom.studentNavDrawerOverlay.classList.add('hidden');
+            }
+        });
+             this.dom.btnStudentNavHome?.addEventListener('click', () => {
+            this.switchStudentMainSection('home');
+            this.dom.studentNavDrawerOverlay?.classList.add('hidden');
+        });
+        this.dom.btnStudentHomeViewAllBadges?.addEventListener('click', () => {
+            this.switchStudentMainSection('badges');
+        });
+        this.dom.btnStudentNavLab?.addEventListener('click', () => {
+            this.switchStudentMainSection('labs');
+            this.dom.studentNavDrawerOverlay?.classList.add('hidden');
+        });
+           this.dom.btnStudentNavQuizzes?.addEventListener('click', () => {
+            this.switchStudentMainSection('quizzes');
+            this.dom.studentNavDrawerOverlay?.classList.add('hidden');
+        });
+        this.dom.btnStudentNavBadges?.addEventListener('click', () => {
+            this.switchStudentMainSection('badges');
+            this.dom.studentNavDrawerOverlay?.classList.add('hidden');
+        });
+             this.dom.btnStudentNavProfile?.addEventListener('click', () => {
+            this.switchStudentMainSection('profile');
+            this.dom.studentNavDrawerOverlay?.classList.add('hidden');
+        });
+
+        // Student Badges Draggable Translucent SubTabs: Time | Streak | Quiz
+        this.bindSlidingSubtabBar(
+            this.dom.studentBadgesSubtabsBar,
+            (idx) => {
+                const keys = ['time', 'streak', 'quiz'];
+                this.switchStudentBadgeCategory(keys[idx] || 'time');
+            },
+            { panes: [] }
+        );
+
+        this.dom.btnOpenClaimedBadgesModal?.addEventListener('click', () => {
+            this.openStudentClaimedBadgesModal();
+        });
+
+        this.dom.modalStudentClaimedBadges?.addEventListener('click', (e) => {
+            if (e.target === this.dom.modalStudentClaimedBadges) {
+                this.dom.modalStudentClaimedBadges.classList.add('hidden');
+            }
+        });
+
+
+                 // Student Draggable Translucent Quiz SubTabs: List | Conduct | History
+        this.bindSlidingSubtabBar(
+            this.dom.studentQuizSubtabsBar,
+            (idx) => {
+                const keys = ['list', 'conduct', 'history'];
+                this.switchStudentQuizSubtab(keys[idx] || 'list');
+            },
+            {
+                panes: [
+                    this.dom.studentQuizListPane,
+                    this.dom.studentQuizConductPane,
+                    this.dom.studentQuizHistoryPane
+                ]
+            }
+        );
+
+
+        this.dom.studentQuizListSubjectSelector?.addEventListener('change', () => {
+            this.renderStudentQuizList();
+        });
+
+        this.dom.btnStudentQuizBackToSubjects?.addEventListener('click', () => {
+            this.studentActiveQuiz = null;
+            this.studentSetupQuizTarget = null;
+            this.dom.studentQuizRunnerContainer?.classList.add('hidden');
+            this.dom.studentQuizConductSubjectsView?.classList.remove('hidden');
+            this.dom.btnStudentQuizBackToSubjects?.classList.add('hidden');
+            this.renderStudentQuizConductSubjects();
+        });
+
 
                        // Simulation Controls & Workspace Events
         this.dom.btnMode2D?.addEventListener('click', () => this.switchRenderMode('2d'));
@@ -1649,16 +1909,25 @@ teachersTableBody: document.getElementById('teachersTableBody'),
                 this.switchView(this.dom.teacherView);
                 this.startUserSession(user, data, 'teacher');
                 this.populateTeacherClasses(classes);
+                     
             } else if (data.role === 'student') {
                 this.userRole = 'student';
                 this.dom.adminHamburgerBtn?.classList.add('hidden');
+                this.dom.studentHamburgerBtn?.classList.remove('hidden');
                 const std = (data.standard || '10').toString();
                 this.dom.studentClassDisplay.textContent = `Class ${std}`;
                 this.renderRoleBadge("STUDENT", data.name || "Student");
-                this.switchView(this.dom.studentView);
+                this.lastBadgeTimeFlushMs = Date.now();
+                recordStudentDailyStreak(user.uid);
+                                this.switchView(this.dom.studentView);
                 this.startUserSession(user, data, 'student');
                 this.showStudentSubjectsView();
-            } else {
+                this.switchStudentMainSection('home');
+
+                              } else {
+
+
+
 
                 await signOut(auth);
                 this.showAuthError("Unauthorized profile role detected.");
@@ -1756,13 +2025,15 @@ teachersTableBody: document.getElementById('teachersTableBody'),
         }
     }
 
-     resetToAuthView() {
+       resetToAuthView() {
         this.stopSuspensionCountdown();
         this.stopSessionHeartbeat();
         this.dom.userProfileBadge?.classList.add('hidden');
         this.dom.adminHamburgerBtn?.classList.add('hidden');
+        this.dom.studentHamburgerBtn?.classList.add('hidden');
+        this.dom.studentNavDrawerOverlay?.classList.add('hidden');
         if (this.dom.loginIdentifier) this.dom.loginIdentifier.value = '';
-        if (this.dom.loginPassword) this.dom.loginPassword.value = '';
+    if (this.dom.loginPassword) this.dom.loginPassword.value = '';
         this.toggleForgotPasswordBox(false);
         this.setButtonLoading(false);
         this.switchView(this.dom.authSection);
@@ -2651,6 +2922,1401 @@ teachersTableBody: document.getElementById('teachersTableBody'),
         });
     }
 
+       /**
+     * Reusable pointer-drag + click controller for 2-tab or 3-tab frosted glass subtab bars.
+     * Supports live bubble text scaling and progressive pane fade while holding/dragging.
+     */
+    bindSlidingSubtabBar(barEl, onSelectIndex, options = {}) {
+        if (!barEl || barEl.dataset.sliderBound === 'true') return;
+        const thumb = barEl.querySelector('.quiz-subtab-slider-thumb');
+        const buttons = Array.from(barEl.querySelectorAll('.quiz-subtab-btn'));
+        const tabCount = buttons.length;
+        if (!thumb || tabCount < 2) return;
+
+        const maxIndex = tabCount - 1;
+        const panes = Array.isArray(options.panes) ? options.panes : [];
+        barEl.dataset.sliderBound = 'true';
+
+        let dragging = false;
+        let pointerId = null;
+        let startX = 0;
+        let startIndex = 0;
+        let movedPx = 0;
+        let currentPos = 0;
+
+        const clearLiveStyles = () => {
+            thumb.style.transform = '';
+            buttons.forEach((btn) => {
+                btn.style.transform = '';
+                btn.style.opacity = '';
+            });
+            panes.forEach((pane) => {
+                if (!pane) return;
+                pane.classList.remove('is-drag-fading');
+                pane.style.opacity = '';
+                pane.style.transform = '';
+                pane.style.transition = '';
+            });
+        };
+
+        const applyLivePosition = (pos) => {
+            const clampedPos = Math.max(0, Math.min(maxIndex, pos));
+
+            buttons.forEach((btn, idx) => {
+                const dist = Math.min(1, Math.abs(clampedPos - idx));
+                const weight = 1 - dist;
+                const scale = 1 + 0.14 * weight;
+                btn.style.transform = `scale(${scale.toFixed(3)})`;
+                btn.style.opacity = (0.55 + 0.45 * weight).toFixed(3);
+            });
+
+            const activePane = panes[startIndex];
+            if (activePane) {
+                const delta = clampedPos - startIndex;
+                const outgoingProgress = Math.min(1, Math.abs(delta));
+                const fadeOpacity = Math.max(0.2, 1 - outgoingProgress * 0.8);
+                const shiftX = (delta > 0 ? -1 : 1) * outgoingProgress * 18;
+                activePane.classList.add('is-drag-fading');
+                activePane.style.transition = 'none';
+                activePane.style.opacity = fadeOpacity.toFixed(3);
+                activePane.style.transform = `translateX(${shiftX.toFixed(1)}px)`;
+            }
+        };
+
+        const commitIndex = (nextIndex, isFromDrag = false) => {
+            const idx = Math.max(0, Math.min(maxIndex, Math.round(nextIndex)));
+            barEl.classList.toggle('from-drag', isFromDrag);
+            barEl.setAttribute('data-active-index', String(idx));
+            barEl.classList.remove('is-dragging');
+            clearLiveStyles();
+            onSelectIndex(idx);
+        };
+
+        barEl.addEventListener('pointerdown', (e) => {
+            dragging = true;
+            pointerId = e.pointerId;
+            startX = e.clientX;
+            const rawAttr = Number(barEl.getAttribute('data-active-index'));
+            startIndex = Number.isFinite(rawAttr) ? Math.max(0, Math.min(maxIndex, rawAttr)) : 0;
+            movedPx = 0;
+            currentPos = startIndex;
+            barEl.classList.remove('from-drag');
+            barEl.classList.add('is-dragging');
+            applyLivePosition(currentPos);
+            barEl.setPointerCapture?.(pointerId);
+        });
+
+        barEl.addEventListener('pointermove', (e) => {
+            if (!dragging || e.pointerId !== pointerId) return;
+            const dx = e.clientX - startX;
+            movedPx = Math.max(movedPx, Math.abs(dx));
+            const slotWidth = Math.max(1, (barEl.clientWidth - 10) / tabCount);
+            const maxPx = slotWidth * maxIndex;
+            const clampedPx = Math.max(0, Math.min(maxPx, startIndex * slotWidth + dx));
+            currentPos = clampedPx / slotWidth;
+            thumb.style.transform = `translateX(${(currentPos * 100).toFixed(2)}%)`;
+            applyLivePosition(currentPos);
+        });
+
+        const endDrag = (e) => {
+            if (!dragging || (e.pointerId !== undefined && e.pointerId !== pointerId)) return;
+            dragging = false;
+            barEl.releasePointerCapture?.(pointerId);
+
+            if (movedPx < 8) {
+                const clickedBtn = e.target.closest?.('.quiz-subtab-btn');
+                if (clickedBtn) {
+                    const clickedIdx = buttons.indexOf(clickedBtn);
+                    if (clickedIdx >= 0) {
+                        commitIndex(clickedIdx, false);
+                        return;
+                    }
+                }
+                const rect = barEl.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / Math.max(1, rect.width)));
+                commitIndex(Math.floor(ratio * tabCount), false);
+                return;
+            }
+
+            commitIndex(Math.round(currentPos), true);
+        };
+
+        barEl.addEventListener('pointerup', endDrag);
+        barEl.addEventListener('pointercancel', endDrag);
+    }
+
+
+    escapeQuizHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+    switchStudentMainSection(section) {
+        const nextSection = ['home', 'labs', 'quizzes', 'badges', 'profile'].includes(section) ? section : 'home';
+        this.studentMainSection = nextSection;
+
+        const homePane = this.dom.studentHomePane || document.getElementById('studentHomePane');
+        const labsPane = this.dom.studentLabsPane || document.getElementById('studentLabsPane');
+        const quizzesPane = this.dom.studentQuizzesPane || document.getElementById('studentQuizzesPane');
+        const badgesPane = this.dom.studentBadgesPane || document.getElementById('studentBadgesPane');
+        const profilePane = this.dom.studentProfilePane || document.getElementById('studentProfilePane');
+
+        this.dom.studentHomePane = homePane;
+        this.dom.studentLabsPane = labsPane;
+        this.dom.studentQuizzesPane = quizzesPane;
+        this.dom.studentBadgesPane = badgesPane;
+        this.dom.studentProfilePane = profilePane;
+
+        (this.dom.btnStudentNavHome || document.getElementById('btnStudentNavHome'))?.classList.toggle('active', nextSection === 'home');
+        this.dom.btnStudentNavLab?.classList.toggle('active', nextSection === 'labs');
+        this.dom.btnStudentNavQuizzes?.classList.toggle('active', nextSection === 'quizzes');
+        this.dom.btnStudentNavBadges?.classList.toggle('active', nextSection === 'badges');
+        this.dom.btnStudentNavProfile?.classList.toggle('active', nextSection === 'profile');
+
+        homePane?.classList.toggle('hidden', nextSection !== 'home');
+        labsPane?.classList.toggle('hidden', nextSection !== 'labs');
+        quizzesPane?.classList.toggle('hidden', nextSection !== 'quizzes');
+        badgesPane?.classList.toggle('hidden', nextSection !== 'badges');
+        profilePane?.classList.toggle('hidden', nextSection !== 'profile');
+
+        if (nextSection === 'home') {
+            this.dom.studentBreadcrumbContainer?.classList.add('hidden');
+            this.loadAndRenderStudentHome();
+        } else if (nextSection === 'quizzes') {
+            this.dom.studentBreadcrumbContainer?.classList.add('hidden');
+            this.loadStudentQuizzes();
+        } else if (nextSection === 'badges') {
+            this.dom.studentBreadcrumbContainer?.classList.add('hidden');
+            this.loadAndRenderStudentBadges();
+        } else if (nextSection === 'profile') {
+            this.dom.studentBreadcrumbContainer?.classList.add('hidden');
+            this.loadAndRenderStudentProfile();
+        } else {
+            const expVisible = !this.dom.studentExperimentsView?.classList.contains('hidden');
+            this.dom.studentBreadcrumbContainer?.classList.toggle('hidden', !expVisible);
+        }
+    }
+
+    /**
+     * Renders the student Home dashboard: Ready-to-Claim banner (top priority),
+     * 4 analytics KPIs, and current-month badges only (0 extra Firestore reads).
+     */
+    async loadAndRenderStudentHome() {
+        const uid = this.currentUser?.uid;
+        if (!uid) return;
+
+        this.flushStudentBadgeActiveTime(true);
+        recordStudentDailyStreak(uid);
+
+        const seasonKey = getCurrentSeasonKey();
+        const seasonFullLabel = formatSeasonLabel(seasonKey, false);
+        const state = loadBadgeState(uid);
+        const bucket = state.seasons[seasonKey] || { activeSeconds: 0, currentStreak: 0, bestStreak: 0 };
+
+        const historyEntries = await getStudentQuizHistory(uid);
+        const evaluated = evaluateBadgesForSeason(uid, historyEntries, seasonKey);
+        const claimableBadges = evaluated.filter((b) => b.claimable);
+
+        // Compute quiz KPIs from cached history
+        const attemptsByQuiz = new Map();
+        let submittedCorrect = 0;
+        let submittedTotalQuestions = 0;
+
+        historyEntries.forEach((item) => {
+            const qId = String(item.quizId || 'unknown');
+            const attNum = Math.max(1, Number(item.attemptNumber) || 1);
+            const prevMax = attemptsByQuiz.get(qId) || 0;
+            if (attNum > prevMax) attemptsByQuiz.set(qId, attNum);
+
+            if (item.submittedToAdmin) {
+                submittedCorrect += Math.max(0, Number(item.correctCount) || 0);
+                submittedTotalQuestions += Math.max(0, Number(item.totalQuestions) || 0);
+            }
+        });
+
+        let totalAttempts = 0;
+        attemptsByQuiz.forEach((count) => {
+            totalAttempts += count;
+        });
+
+        const masteryScore = submittedTotalQuestions > 0
+            ? Math.round((submittedCorrect / submittedTotalQuestions) * 100)
+            : 0;
+        const activeMins = Math.floor((Number(bucket.activeSeconds) || 0) / 60);
+        const streakDays = Math.max(Number(bucket.bestStreak) || 0, Number(bucket.currentStreak) || 0);
+
+        const timeEl = this.dom.studentHomeActiveTime || document.getElementById('studentHomeActiveTime');
+        const streakEl = this.dom.studentHomeStreak || document.getElementById('studentHomeStreak');
+        const attemptsEl = this.dom.studentHomeQuizAttempts || document.getElementById('studentHomeQuizAttempts');
+        const masteryEl = this.dom.studentHomeMasteryScore || document.getElementById('studentHomeMasteryScore');
+        const monthEl = this.dom.studentHomeMonthLabel || document.getElementById('studentHomeMonthLabel');
+
+        if (timeEl) timeEl.textContent = activeMins >= 60 ? `${(activeMins / 60).toFixed(1)}h` : `${activeMins}m`;
+        if (streakEl) streakEl.textContent = `${streakDays}d`;
+        if (attemptsEl) attemptsEl.textContent = String(totalAttempts);
+        if (masteryEl) masteryEl.textContent = `${masteryScore}%`;
+        if (monthEl) monthEl.textContent = seasonFullLabel;
+
+        // Top Priority: Ready-to-Claim Banner
+        const claimBanner = this.dom.studentHomeClaimBanner || document.getElementById('studentHomeClaimBanner');
+        const claimCountEl = this.dom.studentHomeClaimCount || document.getElementById('studentHomeClaimCount');
+        const claimListEl = this.dom.studentHomeClaimList || document.getElementById('studentHomeClaimList');
+
+        if (claimBanner && claimListEl) {
+            if (claimableBadges.length === 0) {
+                claimBanner.classList.add('hidden');
+                claimListEl.innerHTML = '';
+            } else {
+                claimBanner.classList.remove('hidden');
+                if (claimCountEl) {
+                    claimCountEl.textContent = `${claimableBadges.length} Pending`;
+                }
+                claimListEl.innerHTML = claimableBadges.map((b) => `
+                    <div class="student-home-claim-row">
+                        <div class="student-home-claim-info">
+                            <div class="badge-icon-box is-${this.escapeQuizHtml(b.tier)}" aria-hidden="true">
+                                ${getBadgeIconSvg(b.id)}
+                            </div>
+                            <div class="student-home-claim-text">
+                                <span class="student-home-claim-name">${this.escapeQuizHtml(b.name)}</span>
+                                <span class="student-home-claim-desc">${this.escapeQuizHtml(b.description)}</span>
+                            </div>
+                        </div>
+                        <button type="button" class="btn-home-claim-quick" data-home-claim-id="${this.escapeQuizHtml(b.id)}">
+                            Claim
+                        </button>
+                    </div>
+                `).join('');
+
+                claimListEl.querySelectorAll('.btn-home-claim-quick[data-home-claim-id]').forEach((btn) => {
+                    btn.addEventListener('click', async () => {
+                        const badgeId = btn.getAttribute('data-home-claim-id');
+                        if (!badgeId) return;
+                        const result = claimStudentBadge(uid, badgeId, historyEntries, seasonKey);
+                        if (result.ok) {
+                            this.triggerHaptic?.(16);
+                            await this.loadAndRenderStudentHome();
+                            this.renderStudentProfileClaimedBadges(uid);
+                        }
+                    });
+                });
+            }
+        }
+
+                // Hide the "My Badges" progress section on Home; only unclaimed badges show in the top Ready-to-Claim banner
+        const badgesGrid = this.dom.studentHomeBadgesGrid || document.getElementById('studentHomeBadgesGrid');
+        const badgesSection = badgesGrid?.closest('.student-home-section');
+        if (badgesSection) {
+            badgesSection.classList.add('hidden');
+        }
+        if (badgesGrid) {
+            badgesGrid.innerHTML = '';
+        }
+
+    }
+
+
+      /**
+     * Switches the active badge category tab (Time | Streak | Quiz) and records
+     * the slide direction so cards animate from the matching side.
+     */
+    switchStudentBadgeCategory(category) {
+        const order = ['time', 'streak', 'quiz'];
+        const nextCat = order.includes(category) ? category : 'time';
+        const nextIndex = order.indexOf(nextCat);
+        const prevIndex = Number.isFinite(this.studentBadgeCategoryIndex) ? this.studentBadgeCategoryIndex : 0;
+
+        if (nextIndex > prevIndex) {
+            this.studentBadgeSlideDir = 'slide-from-right';
+        } else if (nextIndex < prevIndex) {
+            this.studentBadgeSlideDir = 'slide-from-left';
+        } else {
+            this.studentBadgeSlideDir = '';
+        }
+
+        this.studentBadgeCategory = nextCat;
+        this.studentBadgeCategoryIndex = nextIndex;
+
+        const bar = this.dom.studentBadgesSubtabsBar || document.getElementById('studentBadgesSubtabsBar');
+        bar?.setAttribute('data-active-index', String(nextIndex));
+
+        (this.dom.btnBadgeSubtabTime || document.getElementById('btnBadgeSubtabTime'))?.classList.toggle('active', nextCat === 'time');
+        (this.dom.btnBadgeSubtabStreak || document.getElementById('btnBadgeSubtabStreak'))?.classList.toggle('active', nextCat === 'streak');
+        (this.dom.btnBadgeSubtabQuiz || document.getElementById('btnBadgeSubtabQuiz'))?.classList.toggle('active', nextCat === 'quiz');
+
+        (this.dom.btnBadgeSubtabTime || document.getElementById('btnBadgeSubtabTime'))?.setAttribute('aria-selected', String(nextCat === 'time'));
+        (this.dom.btnBadgeSubtabStreak || document.getElementById('btnBadgeSubtabStreak'))?.setAttribute('aria-selected', String(nextCat === 'streak'));
+        (this.dom.btnBadgeSubtabQuiz || document.getElementById('btnBadgeSubtabQuiz'))?.setAttribute('aria-selected', String(nextCat === 'quiz'));
+
+        this.loadAndRenderStudentBadges();
+    }
+
+    /**
+     * Renders the student's current monthly badges for the active subtab (Time | Streak | Quiz)
+     * with custom SVG icons, green progress bars, and mandatory Claim buttons.
+     */
+    async loadAndRenderStudentBadges() {
+        const uid = this.currentUser?.uid;
+        const container = this.dom.studentBadgesListContainer || document.getElementById('studentBadgesListContainer');
+        if (!uid || !container) return;
+
+        this.flushStudentBadgeActiveTime(true);
+        recordStudentDailyStreak(uid);
+
+        const seasonKey = getCurrentSeasonKey();
+        const seasonFullLabel = formatSeasonLabel(seasonKey, false);
+        const state = loadBadgeState(uid);
+        const bucket = state.seasons[seasonKey] || { activeSeconds: 0, currentStreak: 0, bestStreak: 0 };
+
+        const historyEntries = await getStudentQuizHistory(uid);
+        const evaluated = evaluateBadgesForSeason(uid, historyEntries, seasonKey);
+        const claimedThisMonth = evaluated.filter((b) => b.claimed).length;
+
+        const allGroups = getClaimedBadgesGroupedBySeason(uid);
+        const totalAllTimeClaimed = allGroups.reduce((sum, g) => sum + g.badges.length, 0);
+
+        const titleEl = this.dom.studentBadgesSeasonTitle || document.getElementById('studentBadgesSeasonTitle');
+        const streakEl = this.dom.studentBadgesStreakPill || document.getElementById('studentBadgesStreakPill');
+        const timeEl = this.dom.studentBadgesTimePill || document.getElementById('studentBadgesTimePill');
+        const claimedEl = this.dom.studentBadgesClaimedPill || document.getElementById('studentBadgesClaimedPill');
+        const iconCountEl = this.dom.studentBadgesClaimedIconCount || document.getElementById('studentBadgesClaimedIconCount');
+
+        if (titleEl) titleEl.textContent = seasonFullLabel;
+        if (streakEl) streakEl.textContent = `Streak: ${Math.max(Number(bucket.bestStreak) || 0, Number(bucket.currentStreak) || 0)}d`;
+        if (timeEl) timeEl.textContent = `Active: ${Math.floor((Number(bucket.activeSeconds) || 0) / 60)}m`;
+        if (claimedEl) claimedEl.textContent = `Claimed: ${claimedThisMonth}/${evaluated.length}`;
+        if (iconCountEl) iconCountEl.textContent = String(totalAllTimeClaimed);
+
+        const activeCat = ['time', 'streak', 'quiz'].includes(this.studentBadgeCategory)
+            ? this.studentBadgeCategory
+            : 'time';
+        const catLabels = {
+            time: 'Time-Based Badges',
+            streak: 'Streak-Based Badges',
+            quiz: 'Quiz-Based Badges'
+        };
+
+        const catBadges = evaluated.filter((b) => b.category === activeCat);
+        const catClaimed = catBadges.filter((b) => b.claimed).length;
+        const slideClass = this.studentBadgeSlideDir || '';
+        this.studentBadgeSlideDir = '';
+
+        const cardsHtml = catBadges.map((b) => {
+            const stateClass = b.claimed ? 'is-claimed' : (b.claimable ? 'is-claimable' : '');
+            const btnLabel = b.claimed ? 'Claimed' : (b.claimable ? 'Claim Badge' : 'In Progress');
+            const btnClass = b.claimed ? 'btn-claim-badge is-claimed' : 'btn-claim-badge';
+
+            return `
+                <div class="badge-card ${stateClass}">
+                    <div>
+                                          <div class="badge-card-top">
+                            <div class="badge-card-lead">
+                                <div class="badge-icon-box is-${this.escapeQuizHtml(b.tier)}" aria-hidden="true">
+                                    ${getBadgeIconSvg(b.id)}
+                                </div>
+                                <div class="badge-card-title-wrap">
+                                    <span class="badge-card-name">${this.escapeQuizHtml(b.name)}</span>
+                                    <span class="badge-card-desc">${this.escapeQuizHtml(b.description)}</span>
+                                </div>
+                            </div>
+                        </div>
+
+
+                        <div class="badge-progress-wrap" style="margin-top: 12px;">
+                            <div class="badge-progress-meta">
+                                <span>${this.escapeQuizHtml(b.progressLabel)}</span>
+                                <span>${b.progressPercent}%</span>
+                            </div>
+                            <div class="badge-progress-track">
+                                <div class="badge-progress-fill" style="width: ${b.progressPercent}%;"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="badge-card-footer">
+                        <button type="button" class="${btnClass}" data-badge-id="${this.escapeQuizHtml(b.id)}" ${b.claimable ? '' : 'disabled'}>
+                            ${btnLabel}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        container.innerHTML = `
+            <div class="badges-category-section">
+                <div class="badges-category-header">
+                    <h3>${catLabels[activeCat]}</h3>
+                    <span class="admin-count-pill">${catClaimed} / ${catBadges.length} Claimed</span>
+                </div>
+                <div class="badges-grid ${slideClass}">${cardsHtml}</div>
+            </div>
+        `;
+
+        container.querySelectorAll('.btn-claim-badge[data-badge-id]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+                const badgeId = btn.getAttribute('data-badge-id');
+                if (!badgeId) return;
+                const result = claimStudentBadge(uid, badgeId, historyEntries, seasonKey);
+                if (result.ok) {
+                    this.triggerHaptic?.(16);
+                    await this.loadAndRenderStudentBadges();
+                    this.renderStudentProfileClaimedBadges(uid);
+                }
+            });
+        });
+    }
+
+    /**
+     * Generates month-wise HTML showing strictly claimed badges with their custom SVG icons.
+     */
+    buildClaimedBadgesArchiveHtml(uid) {
+        const groups = getClaimedBadgesGroupedBySeason(uid);
+        if (groups.length === 0) {
+            return `<div class="admin-placeholder-box"><p>No badges claimed yet. Complete monthly goals in the Badges tab and claim them.</p></div>`;
+        }
+
+              return groups.map((group) => {
+            const chipsHtml = group.badges.map((b) => `
+                <span class="profile-claimed-chip">
+                    <span class="profile-claimed-icon" aria-hidden="true">${getBadgeIconSvg(b.id)}</span>
+                    <span>${this.escapeQuizHtml(b.name)}</span>
+                </span>
+            `).join('');
+
+
+            return `
+                <div class="profile-season-group">
+                    <div class="profile-season-heading">
+                        <span>${this.escapeQuizHtml(group.seasonLabel)}</span>
+                        <span>${group.badges.length} ${group.badges.length === 1 ? 'Badge' : 'Badges'}</span>
+                    </div>
+                    <div class="profile-claimed-badges-row">${chipsHtml}</div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    /**
+     * Opens the Claimed Badges modal from the top-right badge icon button.
+     */
+    openStudentClaimedBadgesModal() {
+        const uid = this.currentUser?.uid;
+        const modal = this.dom.modalStudentClaimedBadges || document.getElementById('modalStudentClaimedBadges');
+        const body = this.dom.studentClaimedBadgesModalBody || document.getElementById('studentClaimedBadgesModalBody');
+        if (!uid || !modal || !body) return;
+
+        body.innerHTML = this.buildClaimedBadgesArchiveHtml(uid);
+        modal.classList.remove('hidden');
+        this.triggerHaptic?.(10);
+    }
+
+    /**
+     * Renders permanently claimed badges grouped by month (e.g., Feb 2027 -> Badges)
+     * inside the student's read-only My Profile page.
+     */
+    renderStudentProfileClaimedBadges(uid) {
+        const container = this.dom.studentProfileClaimedBadgesContainer || document.getElementById('studentProfileClaimedBadgesContainer');
+        const countEl = this.dom.studentProfileClaimedCount || document.getElementById('studentProfileClaimedCount');
+        if (!container || !uid) return;
+
+        const groups = getClaimedBadgesGroupedBySeason(uid);
+        const totalClaimed = groups.reduce((sum, g) => sum + g.badges.length, 0);
+
+        if (countEl) {
+            countEl.textContent = `${totalClaimed} ${totalClaimed === 1 ? 'Badge' : 'Badges'}`;
+        }
+
+        container.innerHTML = this.buildClaimedBadgesArchiveHtml(uid);
+    }
+
+
+    getStudentInitials(name) {
+        const clean = String(name || 'ST').trim();
+        const parts = clean.split(/\s+/).filter(Boolean);
+        if (parts.length >= 2) {
+            return (parts[0][0] + parts[1][0]).toUpperCase();
+        }
+        return clean.slice(0, 2).toUpperCase();
+    }
+
+    /**
+     * Populates the student's read-only My Profile page using local IndexedDB cache
+     * (and one-time hydration only if this device has never synced yet).
+     */
+    async loadAndRenderStudentProfile() {
+        const data = this.userData || {};
+        const uid = this.currentUser?.uid || '';
+
+        if (this.dom.studentProfileAvatar) {
+            this.dom.studentProfileAvatar.textContent = this.getStudentInitials(data.name || 'Student');
+        }
+        if (this.dom.studentProfileName) {
+            this.dom.studentProfileName.textContent = data.name || 'Student';
+        }
+        if (this.dom.studentProfileStatusBadge) {
+            const isActive = (data.status || 'active') === 'active';
+            this.dom.studentProfileStatusBadge.textContent = isActive ? 'ACTIVE' : String(data.status).toUpperCase();
+            this.dom.studentProfileStatusBadge.className = isActive ? 'badge-student' : 'badge-super-admin';
+        }
+        if (this.dom.studentProfileUsername) {
+            this.dom.studentProfileUsername.textContent = data.userId || '-';
+        }
+        if (this.dom.studentProfileClass) {
+            this.dom.studentProfileClass.textContent = `Class ${data.standard || '-'}`;
+        }
+        if (this.dom.studentProfilePhone) {
+            this.dom.studentProfilePhone.textContent = data.phone || '-';
+        }
+        if (this.dom.studentProfileEmail) {
+            this.dom.studentProfileEmail.textContent = data.email || this.currentUser?.email || '-';
+        }
+
+        // Local experiment launch counter (fallback to active session experiments)
+        let totalExps = 0;
+        if (uid) {
+            try {
+                const stored = Number(localStorage.getItem(`digilab_student_exp_count_${uid}`)) || 0;
+                const sessionCount = Array.isArray(this.activeSession?.experiments) ? this.activeSession.experiments.length : 0;
+                totalExps = Math.max(stored, sessionCount);
+            } catch (err) {
+                totalExps = Array.isArray(this.activeSession?.experiments) ? this.activeSession.experiments.length : 0;
+            }
+        }
+        if (this.dom.studentProfileTotalExps) {
+            this.dom.studentProfileTotalExps.textContent = String(totalExps);
+        }
+
+        if (!uid) return;
+
+        let entries = await getStudentQuizHistory(uid);
+        const alreadySynced = await getStudentHistorySynced(uid);
+
+        if (!alreadySynced && entries.length === 0) {
+            try {
+                const q = query(collection(db, 'quiz_results'), where('uid', '==', uid));
+                const snap = await getDocs(q);
+                const cloudEntries = [];
+                snap.forEach((docSnap) => {
+                    const d = docSnap.data();
+                    if (typeof d.percentage === 'number') {
+                        cloudEntries.push({
+                            entryId: `${uid}_${d.quizId}_${d.submittedAttemptNumber || d.totalAttempts || 1}`,
+                            uid,
+                            quizId: d.quizId,
+                            quizTitle: d.quizTitle || 'Quiz',
+                            subject: d.subject || 'General',
+                            standard: d.standard || '10',
+                            attemptNumber: Number(d.submittedAttemptNumber || d.totalAttempts || 1),
+                            percentage: Number(d.percentage),
+                            correctCount: Number(d.correctCount || 0),
+                            wrongCount: Number(d.wrongCount || 0),
+                            totalQuestions: Number(d.totalQuestions || 0),
+                            submittedToAdmin: true,
+                            timestamp: Number(d.lastSubmittedAt || d.lastAttemptAt || Date.now())
+                        });
+                    }
+                });
+                if (cloudEntries.length > 0) {
+                    await saveStudentQuizHistoryBulk(cloudEntries);
+                }
+                await setStudentHistorySynced(uid, true);
+                entries = await getStudentQuizHistory(uid);
+            } catch (err) {
+                console.warn('[StudentProfile] One-time hydration skipped:', err.message);
+            }
+        }
+
+        const attemptsByQuiz = new Map();
+        let totalQuestions = 0;
+        let submittedCorrect = 0;
+        let submittedTotalQuestions = 0;
+
+        entries.forEach((item) => {
+            const qId = String(item.quizId || 'unknown');
+            const attNum = Math.max(1, Number(item.attemptNumber) || 1);
+            const prevMax = attemptsByQuiz.get(qId) || 0;
+            if (attNum > prevMax) attemptsByQuiz.set(qId, attNum);
+
+            const qCount = Math.max(0, Number(item.totalQuestions) || 0);
+            totalQuestions += qCount;
+
+            if (item.submittedToAdmin) {
+                submittedCorrect += Math.max(0, Number(item.correctCount) || 0);
+                submittedTotalQuestions += qCount;
+            }
+        });
+
+        let totalAttempts = 0;
+        attemptsByQuiz.forEach((count) => {
+            totalAttempts += count;
+        });
+
+        const masteryScore = submittedTotalQuestions > 0
+            ? Math.round((submittedCorrect / submittedTotalQuestions) * 100)
+            : 0;
+
+        if (this.dom.studentProfileTotalAttempts) {
+            this.dom.studentProfileTotalAttempts.textContent = String(totalAttempts);
+        }
+        if (this.dom.studentProfileTotalQuestions) {
+            this.dom.studentProfileTotalQuestions.textContent = String(totalQuestions);
+        }
+                if (this.dom.studentProfileMasteryScore) {
+            this.dom.studentProfileMasteryScore.textContent = `${masteryScore}%`;
+        }
+
+        this.renderStudentProfileClaimedBadges(uid);
+    }
+
+
+
+     switchStudentQuizSubtab(subtab) {
+        const nextTab = ['list', 'conduct', 'history'].includes(subtab) ? subtab : 'list';
+        this.studentQuizSubtab = nextTab;
+
+        const tabIndex = nextTab === 'conduct' ? 1 : (nextTab === 'history' ? 2 : 0);
+        this.dom.studentQuizSubtabsBar?.setAttribute('data-active-index', String(tabIndex));
+
+        this.dom.btnStudentQuizSubtabList?.classList.toggle('active', nextTab === 'list');
+        this.dom.btnStudentQuizSubtabConduct?.classList.toggle('active', nextTab === 'conduct');
+        this.dom.btnStudentQuizSubtabHistory?.classList.toggle('active', nextTab === 'history');
+
+        this.dom.btnStudentQuizSubtabList?.setAttribute('aria-selected', String(nextTab === 'list'));
+        this.dom.btnStudentQuizSubtabConduct?.setAttribute('aria-selected', String(nextTab === 'conduct'));
+        this.dom.btnStudentQuizSubtabHistory?.setAttribute('aria-selected', String(nextTab === 'history'));
+
+        this.dom.studentQuizListPane?.classList.toggle('hidden', nextTab !== 'list');
+        this.dom.studentQuizConductPane?.classList.toggle('hidden', nextTab !== 'conduct');
+        this.dom.studentQuizHistoryPane?.classList.toggle('hidden', nextTab !== 'history');
+
+        if (nextTab === 'conduct') {
+            this.dom.studentQuizRunnerContainer?.classList.add('hidden');
+            this.dom.studentQuizConductSubjectsView?.classList.remove('hidden');
+            this.dom.btnStudentQuizBackToSubjects?.classList.add('hidden');
+            this.renderStudentQuizConductSubjects();
+        } else if (nextTab === 'history') {
+            this.loadAndRenderStudentQuizHistory();
+        } else {
+            this.renderStudentQuizList();
+        }
+    }
+
+    /**
+     * Loads student quiz history from local IndexedDB cache (0 reads on repeat visits).
+     * Performs a one-time Firestore hydration only if this device has never synced yet.
+     */
+    async loadAndRenderStudentQuizHistory() {
+        const container = this.dom.studentQuizHistoryListContainer;
+        const uid = this.currentUser?.uid;
+        if (!container || !uid) return;
+
+        let entries = await getStudentQuizHistory(uid);
+        const alreadySynced = await getStudentHistorySynced(uid);
+
+        if (!alreadySynced && entries.length === 0) {
+            try {
+                const q = query(collection(db, 'quiz_results'), where('uid', '==', uid));
+                const snap = await getDocs(q);
+                const cloudEntries = [];
+                snap.forEach((docSnap) => {
+                    const d = docSnap.data();
+                    if (typeof d.percentage === 'number') {
+                        cloudEntries.push({
+                            entryId: `${uid}_${d.quizId}_${d.submittedAttemptNumber || d.totalAttempts || 1}`,
+                            uid,
+                            quizId: d.quizId,
+                            quizTitle: d.quizTitle || 'Quiz',
+                            subject: d.subject || 'General',
+                            standard: d.standard || '10',
+                            attemptNumber: Number(d.submittedAttemptNumber || d.totalAttempts || 1),
+                            percentage: Number(d.percentage),
+                            correctCount: Number(d.correctCount || 0),
+                            wrongCount: Number(d.wrongCount || 0),
+                            totalQuestions: Number(d.totalQuestions || 0),
+                            submittedToAdmin: true,
+                            timestamp: Number(d.lastSubmittedAt || d.lastAttemptAt || Date.now())
+                        });
+                    }
+                });
+                if (cloudEntries.length > 0) {
+                    await saveStudentQuizHistoryBulk(cloudEntries);
+                }
+                await setStudentHistorySynced(uid, true);
+                entries = await getStudentQuizHistory(uid);
+            } catch (err) {
+                console.warn('[StudentHistory] One-time hydration skipped:', err.message);
+            }
+        }
+
+        this.studentHistoryCache = entries;
+
+        if (entries.length === 0) {
+            container.innerHTML = `<div class="admin-placeholder-box"><p>No quiz history recorded yet.</p></div>`;
+            return;
+        }
+
+        container.innerHTML = entries.map((item) => {
+            const scoreClass = item.percentage >= 90
+                ? 'quiz-score-high'
+                : (item.percentage >= 60 ? 'quiz-score-mid' : 'quiz-score-low');
+            const dateStr = new Date(Number(item.timestamp || Date.now())).toLocaleDateString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+            });
+            const remarkHtml = item.submittedToAdmin
+                ? `<span class="quiz-remark-submitted">Submitted to Admin</span>`
+                : '';
+
+            return `
+                <div class="quiz-history-card">
+                    <div class="quiz-history-main">
+                        <span class="quiz-list-title">${this.escapeQuizHtml(item.quizTitle)}</span>
+                        <span class="quiz-list-meta">${this.escapeQuizHtml(item.subject)} • Attempt #${item.attemptNumber} • ${dateStr}</span>
+                        <span class="quiz-list-meta">Correct: ${item.correctCount} • Wrong: ${item.wrongCount}</span>
+                    </div>
+                    <div class="quiz-history-side">
+                        <span class="quiz-score-pill ${scoreClass}">${item.percentage}%</span>
+                        ${remarkHtml}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+       async loadStudentQuizzes() {
+        const std = (this.userData?.standard || '10').toString();
+        populateCustomSubjectSelect(
+            'studentQuizListSubjectCustomSelect',
+            'studentQuizListSubjectSelector',
+            std,
+            { includeAll: true, allLabel: 'All Subjects' }
+        );
+        if (this.dom.studentQuizListContainer) {
+            this.dom.studentQuizListContainer.innerHTML = `<div class="admin-placeholder-box"><p>Checking unlocked practicals...</p></div>`;
+        }
+
+
+        try {
+            const [classQuizzes, controlSnap] = await Promise.all([
+                getQuizzesForClass(std),
+                getDoc(doc(db, 'lab_controls', `class_${std}`))
+            ]);
+
+            const docData = controlSnap.exists() ? controlSnap.data() : {};
+            const expControls = docData.experiments || {};
+            this.studentExamLocked = docData.examLock === true;
+
+                      if (this.studentExamLocked) {
+                this.studentUnlockedQuizzes = [];
+            } else {
+                const normKey = (str) => String(str || '')
+                    .toLowerCase()
+                    .replace(/^exp_\d+_/, '')
+                    .replace(/^\d+/, '')
+                    .replace(/[^a-z0-9]/g, '');
+
+                const classCatalog = this.registeredCatalog.filter(
+                    (e) => String(e.standard) === String(std)
+                );
+
+                // Strictly keep ONLY quizzes whose linked experiment is visible & unlocked
+                this.studentUnlockedQuizzes = classQuizzes.filter((quiz) => {
+                    let remote = quiz.experimentId ? expControls[quiz.experimentId] : null;
+
+                    // Fallback: match against registeredCatalog by normalized slug, title, or chapter
+                    if (!remote) {
+                        const targets = [
+                            normKey(quiz.experimentId),
+                            normKey(quiz.chapter),
+                            normKey(quiz.title)
+                        ].filter(Boolean);
+
+                        const matchedExp = classCatalog.find((exp) => {
+                            const expIdNorm = normKey(exp.id);
+                            const expTitleNorm = normKey(exp.title);
+                            return targets.some((t) =>
+                                expIdNorm === t ||
+                                expTitleNorm === t ||
+                                expIdNorm.includes(t) ||
+                                t.includes(expIdNorm) ||
+                                expTitleNorm.includes(t) ||
+                                t.includes(expTitleNorm)
+                            );
+                        });
+
+                        if (matchedExp) {
+                            remote = expControls[matchedExp.id];
+                        }
+                    }
+
+                    if (!remote) return false;
+
+                    let mode = remote.statusMode || 'hidden';
+                    if (!remote.statusMode) {
+                        if (remote.isAvailable === false) mode = 'hidden';
+                        else if (remote.isLocked === true) mode = 'locked';
+                        else mode = 'unlocked';
+                    }
+                    return mode === 'unlocked';
+                });
+            }
+
+        } catch (err) {
+            console.error('[StudentQuizzes] Load error:', err);
+            this.studentUnlockedQuizzes = [];
+        }
+
+        this.switchStudentQuizSubtab(this.studentQuizSubtab || 'list');
+    }
+
+    renderStudentQuizList() {
+        const container = this.dom.studentQuizListContainer;
+        if (!container) return;
+
+        if (this.studentExamLocked) {
+            container.innerHTML = `<div class="admin-placeholder-box"><p style="color:var(--accent-red);font-weight:700;">Exam Freeze Mode is active. Quizzes are temporarily locked.</p></div>`;
+            return;
+        }
+
+        const selectedSubject = this.dom.studentQuizListSubjectSelector?.value || 'all';
+        const filtered = this.studentUnlockedQuizzes.filter((q) => {
+            return selectedSubject === 'all' || this.isSubjectMatch(q.subject || '', selectedSubject);
+        });
+
+        if (filtered.length === 0) {
+            container.innerHTML = `<div class="admin-placeholder-box"><p>No unlocked quizzes available right now.</p></div>`;
+            return;
+        }
+
+        const grouped = new Map();
+        filtered.forEach((quiz) => {
+            const sub = quiz.subject || 'General';
+            if (!grouped.has(sub)) grouped.set(sub, []);
+            grouped.get(sub).push(quiz);
+        });
+
+        let html = '';
+        grouped.forEach((quizzes, subject) => {
+            html += `
+                <div class="quiz-subject-group">
+                    <div class="quiz-subject-header">
+                        <h3>${this.escapeQuizHtml(subject)}</h3>
+                        <span class="admin-count-pill">${quizzes.length} ${quizzes.length === 1 ? 'Quiz' : 'Quizzes'}</span>
+                    </div>
+                    <div class="quiz-list-items">
+            `;
+
+            quizzes.forEach((quiz) => {
+                const c = quiz.counts || { easy: 0, moderate: 0, hard: 0 };
+                html += `
+                    <div class="quiz-list-row">
+                        <div class="quiz-list-info">
+                            <span class="quiz-list-title">${this.escapeQuizHtml(quiz.title)}</span>
+                            <span class="quiz-list-meta">${this.escapeQuizHtml(quiz.chapter)} • ${quiz.totalQuestions} Qs (E:${c.easy} / M:${c.moderate} / H:${c.hard}) • Pass ${quiz.passingPercent}%</span>
+                        </div>
+                        <button type="button" class="btn-action btn-student-start-quiz" data-quiz-id="${this.escapeQuizHtml(quiz.id)}">
+                            Take Test
+                        </button>
+                    </div>
+                `;
+            });
+
+            html += `</div></div>`;
+        });
+
+        container.innerHTML = html;
+
+        container.querySelectorAll('.btn-student-start-quiz').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const quizId = btn.getAttribute('data-quiz-id');
+                const found = this.studentUnlockedQuizzes.find((q) => q.id === quizId);
+                if (found) {
+                    this.switchStudentQuizSubtab('conduct');
+                    this.openStudentQuizSetup(found);
+                }
+            });
+        });
+    }
+
+    renderStudentQuizConductSubjects() {
+        const grid = this.dom.studentQuizConductSubjectsView;
+        if (!grid) return;
+
+        if (this.studentExamLocked) {
+            grid.innerHTML = `<div class="admin-placeholder-box" style="grid-column:1 / -1;"><p style="color:var(--accent-red);font-weight:700;">Exam Freeze Mode is active. Quizzes are temporarily locked.</p></div>`;
+            return;
+        }
+
+        if (this.studentUnlockedQuizzes.length === 0) {
+            grid.innerHTML = `<div class="admin-placeholder-box" style="grid-column:1 / -1;"><p>No unlocked quizzes available to conduct.</p></div>`;
+            return;
+        }
+
+        const bySubject = new Map();
+        this.studentUnlockedQuizzes.forEach((quiz) => {
+            const sub = quiz.subject || 'General';
+            if (!bySubject.has(sub)) bySubject.set(sub, []);
+            bySubject.get(sub).push(quiz);
+        });
+
+        let html = '';
+        bySubject.forEach((quizzes, subject) => {
+            const totalQs = quizzes.reduce((acc, q) => acc + q.totalQuestions, 0);
+            const firstQuiz = quizzes[0];
+            html += `
+                <div class="experiment-card btn-student-conduct-card" data-subject="${this.escapeQuizHtml(subject)}" style="cursor:pointer;">
+                    <div>
+                        <span class="experiment-card-badge badge-unlocked">${quizzes.length} ${quizzes.length === 1 ? 'QUIZ' : 'QUIZZES'}</span>
+                        <div class="experiment-card-title">${this.escapeQuizHtml(subject)}</div>
+                        <div class="experiment-card-desc">${this.escapeQuizHtml(firstQuiz.title)} • ${totalQs} Total Questions</div>
+                    </div>
+                    <button type="button" class="btn-launch-exp">Start Test</button>
+                </div>
+            `;
+        });
+
+        grid.innerHTML = html;
+
+        grid.querySelectorAll('.btn-student-conduct-card').forEach((card) => {
+            card.addEventListener('click', () => {
+                const sub = card.getAttribute('data-subject');
+                const matching = this.studentUnlockedQuizzes.filter((q) => (q.subject || 'General') === sub);
+                if (matching.length > 0) {
+                    this.openStudentQuizSetup(matching[0]);
+                }
+            });
+        });
+    }
+
+    openStudentQuizSetup(quizObj) {
+        this.studentSetupQuizTarget = quizObj;
+        this.studentQuizOptions = {
+            language: this.studentQuizOptions?.language || 'en',
+            difficulty: 'all',
+            count: Math.min(10, quizObj.totalQuestions)
+        };
+
+        this.dom.studentQuizConductSubjectsView?.classList.add('hidden');
+        this.dom.btnStudentQuizBackToSubjects?.classList.remove('hidden');
+        this.dom.studentQuizRunnerContainer?.classList.remove('hidden');
+
+        this.renderStudentQuizSetupView();
+    }
+
+    renderStudentQuizSetupView() {
+        const container = this.dom.studentQuizRunnerContainer;
+        const quiz = this.studentSetupQuizTarget;
+        if (!container || !quiz) return;
+
+        const c = quiz.counts || { easy: 0, moderate: 0, hard: 0 };
+        const opts = this.studentQuizOptions;
+        const availableForDiff = opts.difficulty === 'all' ? quiz.totalQuestions : (c[opts.difficulty] || 0);
+        const countPresets = [10, 20, 30, 50, 100];
+
+        if (opts.count !== 'all' && opts.count > availableForDiff) {
+            opts.count = availableForDiff;
+        }
+
+        const diffHtml = [
+            { id: 'all', label: `All (${quiz.totalQuestions})`, count: quiz.totalQuestions },
+            { id: 'easy', label: `Easy (${c.easy})`, count: c.easy },
+            { id: 'moderate', label: `Moderate (${c.moderate})`, count: c.moderate },
+            { id: 'hard', label: `Hard (${c.hard})`, count: c.hard }
+        ].map((item) => `
+            <button type="button" class="quiz-pill-btn btn-st-diff ${opts.difficulty === item.id ? 'active' : ''}" data-diff="${item.id}" ${item.count === 0 ? 'disabled' : ''}>
+                ${item.label}
+            </button>
+        `).join('');
+
+        const countHtml = countPresets.map((n) => `
+            <button type="button" class="quiz-pill-btn btn-st-count ${opts.count === n ? 'active' : ''}" data-count="${n}" ${availableForDiff < n ? 'disabled' : ''}>
+                ${n}
+            </button>
+        `).join('') + `
+            <button type="button" class="quiz-pill-btn btn-st-count ${opts.count === 'all' || opts.count === availableForDiff ? 'active' : ''}" data-count="all" ${availableForDiff === 0 ? 'disabled' : ''}>
+                All (${availableForDiff})
+            </button>
+        `;
+
+        container.innerHTML = `
+            <div class="quiz-setup-card">
+                <div class="quiz-setup-header">
+                    <span class="experiment-card-badge badge-unlocked">${this.escapeQuizHtml(quiz.subject)}</span>
+                    <h3>${this.escapeQuizHtml(opts.language === 'ur' ? quiz.titleUrdu : quiz.title)}</h3>
+                    <span class="quiz-list-meta">Total Pool: ${quiz.totalQuestions} Questions • Passing: ${quiz.passingPercent}%</span>
+                </div>
+
+                <div class="quiz-setup-group">
+                    <span class="quiz-setup-label">Language</span>
+                    <div class="quiz-setup-pills">
+                        <button type="button" class="quiz-pill-btn btn-st-lang ${opts.language === 'en' ? 'active' : ''}" data-lang="en">English</button>
+                        <button type="button" class="quiz-pill-btn btn-st-lang ${opts.language === 'ur' ? 'active' : ''}" data-lang="ur">اردو (Urdu)</button>
+                    </div>
+                </div>
+
+                <div class="quiz-setup-group">
+                    <span class="quiz-setup-label">Difficulty</span>
+                    <div class="quiz-setup-pills">${diffHtml}</div>
+                </div>
+
+                <div class="quiz-setup-group">
+                    <span class="quiz-setup-label">Number of Questions</span>
+                    <div class="quiz-setup-pills">${countHtml}</div>
+                </div>
+
+                <div class="quiz-runner-actions" style="justify-content:flex-end;margin-top:4px;">
+                    <button type="button" class="btn-action" id="btnStartStudentQuiz" ${availableForDiff === 0 ? 'disabled' : ''}>
+                        Start Test
+                    </button>
+                </div>
+            </div>
+        `;
+
+        container.querySelectorAll('.btn-st-lang').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                this.studentQuizOptions.language = btn.getAttribute('data-lang') === 'ur' ? 'ur' : 'en';
+                this.renderStudentQuizSetupView();
+            });
+        });
+
+        container.querySelectorAll('.btn-st-diff').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                this.studentQuizOptions.difficulty = btn.getAttribute('data-diff') || 'all';
+                this.renderStudentQuizSetupView();
+            });
+        });
+
+        container.querySelectorAll('.btn-st-count').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const raw = btn.getAttribute('data-count');
+                this.studentQuizOptions.count = raw === 'all' ? 'all' : Number(raw);
+                this.renderStudentQuizSetupView();
+            });
+        });
+
+        container.querySelector('#btnStartStudentQuiz')?.addEventListener('click', () => {
+            const desired = this.studentQuizOptions.count === 'all' ? availableForDiff : this.studentQuizOptions.count;
+            const session = buildQuizSession(quiz, {
+                language: this.studentQuizOptions.language,
+                difficulty: this.studentQuizOptions.difficulty,
+                count: desired,
+                shuffle: true
+            });
+            if (session && session.questions.length > 0) {
+                this.startStudentQuizRunner(session);
+            }
+        });
+    }
+
+      getLocalDateKey() {
+        const now = new Date();
+        const yyyy = now.getFullYear();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+    }
+
+    getStudentQuizResultDocRef(quizId) {
+        if (!this.currentUser?.uid || !quizId) return null;
+        return doc(db, 'quiz_results', `${this.currentUser.uid}_${quizId}`);
+    }
+
+    /**
+     * Auto-increments totalAttempts for this student + quiz every time a test finishes,
+     * regardless of whether the student clicks "Submit to Admin".
+     */
+      async recordStudentQuizAttempt(quizObj) {
+        const docRef = this.getStudentQuizResultDocRef(quizObj?.id);
+        if (!docRef) return;
+
+        let correctCount = 0;
+        quizObj.questions.forEach((q) => {
+            if (this.studentActiveQuizAnswers[q.id] === q.correctIndex) correctCount++;
+        });
+        const wrongCount = Math.max(0, quizObj.totalQuestions - correctCount);
+        const percent = quizObj.totalQuestions > 0 ? Math.round((correctCount / quizObj.totalQuestions) * 100) : 0;
+
+        try {
+            const snap = await getDoc(docRef);
+            const existing = snap.exists() ? snap.data() : {};
+            const todayKey = this.getLocalDateKey();
+            const nextAttempts = (Number(existing.totalAttempts) || 0) + 1;
+            const dailySubmitCount = existing.dailySubmitDate === todayKey
+                ? (Number(existing.dailySubmitCount) || 0)
+                : 0;
+
+            const patch = {
+                uid: this.currentUser.uid,
+                userId: this.userData?.userId || '-',
+                name: this.userData?.name || 'Student',
+                standard: String(this.userData?.standard || quizObj.standard || '10'),
+                quizId: quizObj.id,
+                quizTitle: quizObj.title || 'Untitled Quiz',
+                subject: quizObj.subject || 'General',
+                totalAttempts: nextAttempts,
+                dailySubmitDate: existing.dailySubmitDate || '',
+                dailySubmitCount: existing.dailySubmitDate === todayKey ? dailySubmitCount : 0,
+                lastAttemptAt: Date.now(),
+                updatedAt: new Date().toISOString()
+            };
+
+            await setDoc(docRef, patch, { merge: true });
+            this.studentActiveQuizRecord = { ...existing, ...patch };
+
+            const entryId = `${this.currentUser.uid}_${quizObj.id}_${nextAttempts}`;
+            this.studentLastHistoryEntryId = entryId;
+            await saveStudentQuizHistory({
+                entryId,
+                uid: this.currentUser.uid,
+                quizId: quizObj.id,
+                quizTitle: quizObj.title || 'Untitled Quiz',
+                subject: quizObj.subject || 'General',
+                standard: String(this.userData?.standard || quizObj.standard || '10'),
+                attemptNumber: nextAttempts,
+                percentage: percent,
+                correctCount,
+                wrongCount,
+                totalQuestions: quizObj.totalQuestions,
+                submittedToAdmin: false,
+                language: quizObj.selectedLanguage || 'en',
+                difficulty: quizObj.selectedDifficulty || 'all',
+                timestamp: Date.now()
+            });
+
+            this.renderStudentQuizRunnerView();
+        } catch (err) {
+            console.warn('[StudentQuizzes] Failed to record attempt:', err.message);
+        }
+    }
+
+
+    /**
+     * Saves/overwrites only summary score fields (percentage, correctCount, wrongCount,
+     * totalQuestions, submittedAttemptNumber) with a strict limit of 3 saves per day per quiz.
+     */
+    async submitStudentQuizToAdmin(quizObj, correctCount, wrongCount, percent) {
+        const docRef = this.getStudentQuizResultDocRef(quizObj?.id);
+        if (!docRef || this.studentQuizSubmitBusy) return;
+
+        this.studentQuizSubmitBusy = true;
+        this.studentQuizSubmitMessage = '';
+        this.renderStudentQuizRunnerView();
+
+        try {
+            const snap = await getDoc(docRef);
+            const existing = snap.exists() ? snap.data() : {};
+            const todayKey = this.getLocalDateKey();
+            const usedToday = existing.dailySubmitDate === todayKey
+                ? (Number(existing.dailySubmitCount) || 0)
+                : 0;
+
+            if (usedToday >= 3) {
+                this.studentActiveQuizRecord = existing;
+                this.studentQuizSubmitStatus = 'error';
+                this.studentQuizSubmitMessage = 'Daily limit reached: You can submit this quiz to Admin up to 3 times per day.';
+                return;
+            }
+
+            const totalAttempts = Math.max(1, Number(existing.totalAttempts) || Number(this.studentActiveQuizRecord?.totalAttempts) || 1);
+            const nextDailyCount = usedToday + 1;
+
+            const patch = {
+                uid: this.currentUser.uid,
+                userId: this.userData?.userId || '-',
+                name: this.userData?.name || 'Student',
+                standard: String(this.userData?.standard || quizObj.standard || '10'),
+                quizId: quizObj.id,
+                quizTitle: quizObj.title || 'Untitled Quiz',
+                subject: quizObj.subject || 'General',
+                totalAttempts,
+                percentage: percent,
+                correctCount,
+                wrongCount,
+                totalQuestions: quizObj.totalQuestions,
+                submittedAttemptNumber: totalAttempts,
+                dailySubmitDate: todayKey,
+                dailySubmitCount: nextDailyCount,
+                lastSubmittedAt: Date.now(),
+                updatedAt: new Date().toISOString()
+            };
+
+                       await setDoc(docRef, patch, { merge: true });
+            this.studentActiveQuizRecord = { ...existing, ...patch };
+            if (this.studentLastHistoryEntryId) {
+                await markQuizHistorySubmitted(this.studentLastHistoryEntryId);
+            }
+            this.studentQuizSubmitStatus = 'success';
+            this.studentQuizSubmitMessage = `Submitted to Admin (Attempt #${totalAttempts}) • Today: ${nextDailyCount}/3`;
+            this.triggerHaptic?.(14);
+
+        } catch (err) {
+            console.error('[StudentQuizzes] Submit to Admin failed:', err);
+            this.studentQuizSubmitStatus = 'error';
+            this.studentQuizSubmitMessage = 'Failed to submit result: ' + err.message;
+        } finally {
+            this.studentQuizSubmitBusy = false;
+            this.renderStudentQuizRunnerView();
+        }
+    }
+
+    startStudentQuizRunner(quizObj) {
+        this.studentActiveQuiz = quizObj;
+        this.studentActiveQuizIndex = 0;
+        this.studentActiveQuizAnswers = {};
+        this.studentActiveQuizSubmitted = false;
+        this.studentActiveQuizRecord = null;
+        this.studentQuizSubmitBusy = false;
+        this.studentQuizSubmitMessage = '';
+        this.studentQuizSubmitStatus = 'info';
+        this.renderStudentQuizRunnerView();
+    }
+
+    renderStudentQuizRunnerView() {
+        const container = this.dom.studentQuizRunnerContainer;
+        const quiz = this.studentActiveQuiz;
+        if (!container || !quiz) return;
+
+        const isUr = quiz.selectedLanguage === 'ur';
+        const dirAttr = isUr ? 'dir="rtl"' : 'dir="ltr"';
+        const displayTitle = isUr ? (quiz.titleUrdu || quiz.title) : quiz.title;
+
+        if (this.studentActiveQuizSubmitted) {
+            let correctCount = 0;
+            quiz.questions.forEach((q) => {
+                if (this.studentActiveQuizAnswers[q.id] === q.correctIndex) correctCount++;
+            });
+            const wrongCount = Math.max(0, quiz.totalQuestions - correctCount);
+            const percent = Math.round((correctCount / quiz.totalQuestions) * 100);
+            const passed = percent >= quiz.passingPercent;
+
+            const rec = this.studentActiveQuizRecord || {};
+            const todayKey = this.getLocalDateKey();
+            const usedToday = rec.dailySubmitDate === todayKey ? (Number(rec.dailySubmitCount) || 0) : 0;
+            const limitReached = usedToday >= 3;
+            const totalAttempts = Number(rec.totalAttempts) || 1;
+
+            let reviewHtml = '';
+            quiz.questions.forEach((q, idx) => {
+                const chosen = this.studentActiveQuizAnswers[q.id];
+                const isRight = chosen === q.correctIndex;
+                const qText = isUr ? (q.questionUrdu || q.question) : q.question;
+                const optsList = isUr && Array.isArray(q.optionsUrdu) ? q.optionsUrdu : q.options;
+                const chosenText = chosen !== undefined ? optsList[chosen] : (isUr ? 'جواب نہیں دیا' : 'Not Answered');
+                const correctText = optsList[q.correctIndex];
+                const expText = isUr ? (q.explanationUrdu || q.explanation) : q.explanation;
+
+                reviewHtml += `
+                    <div class="quiz-list-row" style="text-align:${isUr ? 'right' : 'left'};" ${dirAttr}>
+                        <div class="quiz-list-info" style="width:100%;">
+                            <span class="quiz-list-title">${idx + 1}. ${this.escapeQuizHtml(qText)}</span>
+                            <span class="quiz-list-meta" style="color:${isRight ? 'var(--accent-green)' : 'var(--accent-red)'};">
+                                ${isUr ? 'آپ کا جواب' : 'Your Answer'}: ${this.escapeQuizHtml(chosenText)} ${isRight ? '✓' : `• ${isUr ? 'درست جواب' : 'Correct'}: ${this.escapeQuizHtml(correctText)}`}
+                            </span>
+                            ${expText ? `<span class="quiz-list-meta">${this.escapeQuizHtml(expText)}</span>` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+
+            const msgColor = this.studentQuizSubmitStatus === 'success'
+                ? 'var(--accent-green)'
+                : this.studentQuizSubmitStatus === 'error'
+                ? 'var(--accent-red)'
+                : 'var(--text-muted)';
+
+            container.innerHTML = `
+                <div class="quiz-result-card">
+                    <span class="experiment-card-badge ${passed ? 'badge-unlocked' : 'badge-locked'}">
+                        ${passed ? 'PASSED' : 'NEEDS REVIEW'}
+                    </span>
+                    <div class="quiz-score-big">${correctCount} / ${quiz.totalQuestions} (${percent}%)</div>
+                    <p class="quiz-list-meta" style="margin-bottom:8px;">
+                        ${this.escapeQuizHtml(displayTitle)} • Correct: ${correctCount} • Wrong: ${wrongCount} • Passing: ${quiz.passingPercent}%
+                    </p>
+                    <p class="quiz-list-meta" style="margin-bottom:14px;">
+                        Attempt #${totalAttempts} • Daily Submissions: ${usedToday} / 3
+                    </p>
+                    ${this.studentQuizSubmitMessage ? `<p class="quiz-list-meta" style="margin-bottom:12px;color:${msgColor};font-weight:700;">${this.escapeQuizHtml(this.studentQuizSubmitMessage)}</p>` : ''}
+                    <div class="quiz-list-items" style="margin-bottom:16px;">${reviewHtml}</div>
+                    <div class="quiz-runner-actions" style="justify-content:center;gap:10px;flex-wrap:wrap;">
+                        <button type="button" class="btn-secondary-outline" id="btnStQuizChangeSetup">Change Options</button>
+                        <button type="button" class="btn-action" id="btnStQuizRetake">Retake Test</button>
+                        <button type="button" class="btn-primary" id="btnStQuizSubmitAdmin" ${this.studentQuizSubmitBusy || limitReached ? 'disabled' : ''}>
+                            ${this.studentQuizSubmitBusy ? 'Submitting...' : (limitReached ? 'Limit Reached (3/3)' : 'Submit to Admin')}
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            container.querySelector('#btnStQuizChangeSetup')?.addEventListener('click', () => {
+                if (this.studentSetupQuizTarget) this.openStudentQuizSetup(this.studentSetupQuizTarget);
+            });
+            container.querySelector('#btnStQuizRetake')?.addEventListener('click', () => {
+                this.startStudentQuizRunner(quiz);
+            });
+            container.querySelector('#btnStQuizSubmitAdmin')?.addEventListener('click', () => {
+                this.submitStudentQuizToAdmin(quiz, correctCount, wrongCount, percent);
+            });
+            return;
+        }
+
+        const q = quiz.questions[this.studentActiveQuizIndex];
+        const selectedOpt = this.studentActiveQuizAnswers[q.id];
+        const isLast = this.studentActiveQuizIndex === quiz.totalQuestions - 1;
+        const diffClass = `quiz-diff-${q.difficulty || 'moderate'}`;
+        const qText = isUr ? (q.questionUrdu || q.question) : q.question;
+        const optsList = isUr && Array.isArray(q.optionsUrdu) ? q.optionsUrdu : q.options;
+
+        const optionsHtml = optsList.map((optText, oIdx) => `
+            <button type="button" class="quiz-option-btn st-opt-btn ${selectedOpt === oIdx ? 'selected' : ''}" data-opt-index="${oIdx}" style="text-align:${isUr ? 'right' : 'left'};" ${dirAttr}>
+                ${String.fromCharCode(65 + oIdx)}. ${this.escapeQuizHtml(optText)}
+            </button>
+        `).join('');
+
+        container.innerHTML = `
+            <div class="quiz-runner-progress">
+                <span>${this.escapeQuizHtml(displayTitle)} <span class="quiz-diff-badge ${diffClass}">${this.escapeQuizHtml(q.difficulty || 'moderate')}</span></span>
+                <span>Question ${this.studentActiveQuizIndex + 1} / ${quiz.totalQuestions}</span>
+            </div>
+            <h3 class="quiz-runner-question" style="text-align:${isUr ? 'right' : 'left'};" ${dirAttr}>${this.escapeQuizHtml(qText)}</h3>
+            <div class="quiz-options-grid">${optionsHtml}</div>
+            <div class="quiz-runner-actions">
+                <button type="button" class="btn-secondary-outline" id="btnStQuizPrev" ${this.studentActiveQuizIndex === 0 ? 'disabled' : ''}>Previous</button>
+                <button type="button" class="btn-action" id="btnStQuizNext">${isLast ? 'Submit Test' : 'Next Question'}</button>
+            </div>
+        `;
+
+        container.querySelectorAll('.st-opt-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                this.studentActiveQuizAnswers[q.id] = Number(btn.getAttribute('data-opt-index'));
+                this.renderStudentQuizRunnerView();
+            });
+        });
+
+        container.querySelector('#btnStQuizPrev')?.addEventListener('click', () => {
+            if (this.studentActiveQuizIndex > 0) {
+                this.studentActiveQuizIndex--;
+                this.renderStudentQuizRunnerView();
+            }
+        });
+
+        container.querySelector('#btnStQuizNext')?.addEventListener('click', () => {
+            if (isLast) {
+                this.studentActiveQuizSubmitted = true;
+                this.renderStudentQuizRunnerView();
+                this.recordStudentQuizAttempt(quiz);
+            } else {
+                this.studentActiveQuizIndex++;
+                this.renderStudentQuizRunnerView();
+            }
+        });
+    }
+
+
     showStudentSubjectsView() {
         const std = (this.userData?.standard || '10').toString();
         this.dom.studentBreadcrumbContainer?.classList.add('hidden');
@@ -2658,6 +4324,7 @@ teachersTableBody: document.getElementById('teachersTableBody'),
         this.dom.studentSubjectsView?.classList.remove('hidden');
         this.renderSubjectCards(std);
     }
+
 
     renderSubjectCards(standard) {
         if (!this.dom.studentSubjectsView) return;

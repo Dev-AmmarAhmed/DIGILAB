@@ -29,13 +29,10 @@ import {
     get
 } from "./firebase.js";
 
-import {
-    saveLogsToCache,
-    getAllLogsFromCache,
-    getLastLogsSyncTimestamp,
-    setLastLogsSyncTimestamp,
-    clearLogsCache
-} from "./logs-cache.js";
+import { saveLogsToCache, getAllLogsFromCache, getLastLogsSyncTimestamp, setLastLogsSyncTimestamp, clearLogsCache } from "./logs-cache.js";
+import { loadAllQuizzes, getQuizzesForClass, getQuizLoadErrors, buildQuizSession } from "../quiz/registry.js";
+import { populateCustomSubjectSelect } from "./subjects.js";
+
 
 // Secondary Auth Instance prevents Admin session from dropping while creating new users
 const secondaryApp = getApps().find((a) => a.name === "SecondaryProvisioner")
@@ -67,12 +64,35 @@ export class AdminControlsManager {
         this.isSyncingLogs = false;
         this.liveRtdbSessions = {};
 
-        // Users Directory & Profile Page state
-  this.usersDirRole = "teacher";
+              // Users Directory & Profile Page state
+        this.usersDirRole = "teacher";
         this.usersDirSearchQuery = "";
         this.usersDirCache = { teacher: [], student: [] };
+        this.userQuizStatsCache = new Map();
         this.selectedDirUser = null;
+
+             // Admin Quizzes Center state
+        this.allQuizzesCache = [];
+        this.activeQuizSubtab = "list";
+        this.setupQuizTarget = null;
+        this.activeQuizOptions = {
+            language: "en",
+            difficulty: "all",
+            count: 10
+        };
+              this.activeQuiz = null;
+        this.activeQuizIndex = 0;
+        this.activeQuizAnswers = {};
+        this.activeQuizSubmitted = false;
+
+        // Admin Quiz Records state (Submitted Student Results)
+        this.quizRecordsCache = [];
+        this.quizRecordsFilter = "all";
+        this.quizRecordsSearchQuery = "";
+        this.quizRecordsLoadedOnce = false;
     }
+
+
 
 
        /**
@@ -103,11 +123,66 @@ export class AdminControlsManager {
     /**
      * Initializes Admin UI bindings and triggers initial data + delta log sync.
      */
-    init() {
+     ensureQuizDomRefs() {
+        const quizIds = [
+            "btnAdminNavQuizzes",
+                        "adminQuizzesSection",
+            "adminQuizSubtabsBar",
+            "adminQuizCountBadge",
+                        "btnQuizSubtabList",
+            "btnQuizSubtabConduct",
+            "btnQuizSubtabRecords",
+            "adminQuizListPane",
+            "adminQuizConductPane",
+            "adminQuizRecordsPane",
+            "adminQuizListClassSelector",
+            "adminQuizListSubjectSelector",
+            "adminQuizListContainer",
+            "adminQuizConductHeaderBar",
+            "adminQuizConductClassBar",
+            "adminQuizConductClassSelector",
+            "btnAdminQuizBackToSubjects",
+            "adminQuizConductSubjectsView",
+            "adminQuizRunnerContainer",
+            "adminQuizRecordsClassSelector",
+                     "btnRefreshQuizRecords",
+            "adminQuizRecordsSearchInput",
+            "btnClearQuizRecordsSearch",
+            "adminQuizRecordsFilterCards",
+   "quizRecCountAll",
+            "quizRecCountAbove90",
+            "quizRecCountAbove60",
+            "quizRecCountBelow60",
+            "adminQuizRecordsListContainer"
+        ];
+
+        quizIds.forEach((id) => {
+            if (!this.dom[id]) {
+                this.dom[id] = document.getElementById(id);
+            }
+        });
+    }
+
+      init() {
         this.ensureHomeDomRefs();
+        this.ensureQuizDomRefs();
         this.bindAdminEvents();
+
+        const expClass = this.dom.adminClassSelector?.value || "10";
+        populateCustomSubjectSelect("adminExpSubjectCustomSelect", "adminExpSubjectFilter", expClass, {
+            includeAll: true,
+            allLabel: "All Subjects"
+        });
+        this.adminExpSubjectFilter = this.dom.adminExpSubjectFilter?.value || "all";
+
+        const quizClass = this.dom.adminQuizListClassSelector?.value || "10";
+        populateCustomSubjectSelect("adminQuizListSubjectCustomSelect", "adminQuizListSubjectSelector", quizClass, {
+            includeAll: true,
+            allLabel: "All Subjects"
+        });
+
         this.switchAdminSection("home", true);
-        this.loadExperimentsForClass(this.dom.adminClassSelector?.value || "10");
+        this.loadExperimentsForClass(expClass);
         this.initializeLogsCacheAndSync();
     }
 
@@ -121,10 +196,11 @@ export class AdminControlsManager {
         this.cachedLogs = [];
         this.groupedProfiles = [];
         this.selectedProfile = null;
-        this.liveRtdbSessions = {};
+             this.liveRtdbSessions = {};
         this.usersDirCache = { teacher: [], student: [] };
+        this.userQuizStatsCache.clear();
         this.selectedDirUser = null;
-        try {
+   try {
             await clearLogsCache();
         } catch (err) {
             console.warn("Unable to clear digilabstore on logout:", err.message);
@@ -195,10 +271,17 @@ export class AdminControlsManager {
             });
         });
 
-        // Expanded Experiment Controls Toolbar
+               // Expanded Experiment Controls Toolbar
         this.dom.adminClassSelector?.addEventListener("change", () => {
-            this.loadExperimentsForClass(this.dom.adminClassSelector.value);
+            const cls = this.dom.adminClassSelector.value || "10";
+            populateCustomSubjectSelect("adminExpSubjectCustomSelect", "adminExpSubjectFilter", cls, {
+                includeAll: true,
+                allLabel: "All Subjects"
+            });
+            this.adminExpSubjectFilter = this.dom.adminExpSubjectFilter?.value || "all";
+            this.loadExperimentsForClass(cls);
         });
+
 
         this.dom.adminExamLockToggle?.addEventListener("change", async (e) => {
             const cls = this.dom.adminClassSelector?.value || "10";
@@ -366,14 +449,100 @@ export class AdminControlsManager {
             this.renderSpecificDateLogsTable(picked);
         });
 
-        this.dom.btnShowAllStudentLogs?.addEventListener("click", () => {
-            this.app.nativeUI?.updateDateTrigger("specificDateInput", "btnSpecificDateTrigger", "", "Choose Date");
+               this.dom.btnShowAllStudentLogs?.addEventListener("click", () => {
+            if (this.dom.specificDateInput) this.dom.specificDateInput.value = "";
             this.renderSpecificDateLogsTable("");
+        });
+
+        // Admin Quizzes Drawer & SubTabs Listeners
+        this.dom.btnAdminNavQuizzes?.addEventListener("click", () => {
+            this.switchAdminSection("quizzes");
+            this.dom.adminNavDrawerOverlay?.classList.add("hidden");
+        });
+
+                    this.app.bindSlidingSubtabBar?.(
+            this.dom.adminQuizSubtabsBar,
+            (idx) => {
+                const keys = ["list", "conduct", "records"];
+                this.switchQuizSubtab(keys[idx] || "list");
+            },
+            {
+                panes: [
+                    this.dom.adminQuizListPane,
+                    this.dom.adminQuizConductPane,
+                    this.dom.adminQuizRecordsPane
+                ]
+            }
+        );
+
+        this.dom.adminQuizRecordsClassSelector?.addEventListener("change", () => {
+            this.renderAdminQuizRecords();
+        });
+
+        this.dom.btnRefreshQuizRecords?.addEventListener("click", () => {
+            this.loadAdminQuizRecords(true);
+        });
+
+            this.dom.adminQuizRecordsSearchInput?.addEventListener("input", (e) => {
+            const val = e.target.value || "";
+            this.quizRecordsSearchQuery = val.trim().toLowerCase();
+            this.dom.btnClearQuizRecordsSearch?.classList.toggle("hidden", val.length === 0);
+            this.renderAdminQuizRecords();
+        });
+
+        this.dom.btnClearQuizRecordsSearch?.addEventListener("click", () => {
+            this.quizRecordsSearchQuery = "";
+            if (this.dom.adminQuizRecordsSearchInput) {
+                this.dom.adminQuizRecordsSearchInput.value = "";
+            }
+            this.dom.btnClearQuizRecordsSearch?.classList.add("hidden");
+            this.renderAdminQuizRecords();
+        });
+
+        this.dom.adminQuizRecordsFilterCards?.querySelectorAll(".quiz-filter-card").forEach((card) => {
+            card.addEventListener("click", () => {
+                this.quizRecordsFilter = card.getAttribute("data-record-filter") || "all";
+                this.dom.adminQuizRecordsFilterCards?.querySelectorAll(".quiz-filter-card").forEach((c) => {
+                    c.classList.toggle("active", c === card);
+                });
+                this.renderAdminQuizRecords();
+            });
+        });
+
+
+
+                this.dom.adminQuizListClassSelector?.addEventListener("change", () => {
+            const cls = this.dom.adminQuizListClassSelector.value || "10";
+            populateCustomSubjectSelect("adminQuizListSubjectCustomSelect", "adminQuizListSubjectSelector", cls, {
+                includeAll: true,
+                allLabel: "All Subjects"
+            });
+            this.renderAdminQuizList();
+        });
+
+        this.dom.adminQuizListSubjectSelector?.addEventListener("change", () => {
+            this.renderAdminQuizList();
+        });
+
+
+        this.dom.adminQuizConductClassSelector?.addEventListener("change", () => {
+            this.activeQuiz = null;
+            this.renderAdminQuizConductSubjects();
+        });
+
+                this.dom.btnAdminQuizBackToSubjects?.addEventListener("click", () => {
+            this.activeQuiz = null;
+            this.dom.adminQuizRunnerContainer?.classList.add("hidden");
+            this.dom.adminQuizConductSubjectsView?.classList.remove("hidden");
+            this.dom.adminQuizConductClassBar?.classList.remove("hidden");
+            this.dom.btnAdminQuizBackToSubjects?.classList.add("hidden");
+            this.renderAdminQuizConductSubjects();
         });
 
         // Native Date & Time Picker Triggers inside Suspend Account Modal
         document.getElementById("btnSuspendDateTrigger")?.addEventListener("click", async () => {
-            if (!this.app.nativeUI) return;
+
+          if (!this.app.nativeUI) return;
             const currentVal = this.dom.suspendUntilDate?.value || "";
             const picked = await this.app.nativeUI.openDatePicker({
                 value: currentVal,
@@ -469,18 +638,20 @@ export class AdminControlsManager {
     // ADMIN SECTION NAVIGATION
     // ========================================================
 
-       switchAdminSection(section, fromPopState = false) {
+        switchAdminSection(section, fromPopState = false) {
         this.dom.adminHomeSection?.classList.add("hidden");
         this.dom.adminUsersManagementSection?.classList.add("hidden");
         this.dom.adminAccessLabSection?.classList.add("hidden");
         this.dom.adminUsersDirectorySection?.classList.add("hidden");
         this.dom.adminLogsSection?.classList.add("hidden");
+        this.dom.adminQuizzesSection?.classList.add("hidden");
 
         this.dom.btnAdminNavHome?.classList.remove("active");
         this.dom.btnAdminNavUsers?.classList.remove("active");
         this.dom.btnAdminNavAccessLab?.classList.remove("active");
         this.dom.btnAdminNavUsersDirectory?.classList.remove("active");
         this.dom.btnAdminNavLogs?.classList.remove("active");
+        this.dom.btnAdminNavQuizzes?.classList.remove("active");
 
         if (section === "lab") {
             this.dom.adminAccessLabSection?.classList.remove("hidden");
@@ -496,6 +667,10 @@ export class AdminControlsManager {
             this.dom.btnAdminNavLogs?.classList.add("active");
             this.showLogsProfilesList();
             this.renderFilteredLogsProfiles();
+        } else if (section === "quizzes") {
+            this.dom.adminQuizzesSection?.classList.remove("hidden");
+            this.dom.btnAdminNavQuizzes?.classList.add("active");
+            this.loadAndRenderAdminQuizzes();
         } else if (section === "users") {
             this.dom.adminUsersManagementSection?.classList.remove("hidden");
             this.dom.btnAdminNavUsers?.classList.add("active");
@@ -505,6 +680,580 @@ export class AdminControlsManager {
             this.renderAdminHomeAnalytics();
         }
     }
+
+    // ========================================================
+    // ADMIN QUIZZES CENTER (LIST & CONDUCT)
+    // ========================================================
+
+    escapeQuizHtml(str) {
+        return String(str ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+      switchQuizSubtab(subtab) {
+        const nextTab = ["list", "conduct", "records"].includes(subtab) ? subtab : "list";
+        this.activeQuizSubtab = nextTab;
+
+        const tabIndex = nextTab === "conduct" ? 1 : (nextTab === "records" ? 2 : 0);
+        this.dom.adminQuizSubtabsBar?.setAttribute("data-active-index", String(tabIndex));
+
+        this.dom.btnQuizSubtabList?.classList.toggle("active", nextTab === "list");
+        this.dom.btnQuizSubtabConduct?.classList.toggle("active", nextTab === "conduct");
+        this.dom.btnQuizSubtabRecords?.classList.toggle("active", nextTab === "records");
+
+        this.dom.btnQuizSubtabList?.setAttribute("aria-selected", String(nextTab === "list"));
+        this.dom.btnQuizSubtabConduct?.setAttribute("aria-selected", String(nextTab === "conduct"));
+        this.dom.btnQuizSubtabRecords?.setAttribute("aria-selected", String(nextTab === "records"));
+
+        this.dom.adminQuizListPane?.classList.toggle("hidden", nextTab !== "list");
+        this.dom.adminQuizConductPane?.classList.toggle("hidden", nextTab !== "conduct");
+        this.dom.adminQuizRecordsPane?.classList.toggle("hidden", nextTab !== "records");
+
+        if (nextTab === "conduct") {
+            this.dom.adminQuizRunnerContainer?.classList.add("hidden");
+            this.dom.adminQuizConductSubjectsView?.classList.remove("hidden");
+            this.dom.adminQuizConductClassBar?.classList.remove("hidden");
+            this.dom.btnAdminQuizBackToSubjects?.classList.add("hidden");
+            this.renderAdminQuizConductSubjects();
+        } else if (nextTab === "records") {
+            this.loadAdminQuizRecords(false);
+        } else {
+            this.renderAdminQuizList();
+        }
+    }
+
+    async loadAdminQuizRecords(forceRefresh = false) {
+        const container = this.dom.adminQuizRecordsListContainer;
+        if (!container) return;
+
+        if (!forceRefresh && this.quizRecordsLoadedOnce) {
+            this.renderAdminQuizRecords();
+            return;
+        }
+
+        container.innerHTML = `<div class="admin-placeholder-box"><p>Loading submitted quiz records...</p></div>`;
+
+        try {
+            const snap = await getDocs(collection(db, "quiz_results"));
+            const records = [];
+            snap.forEach((docSnap) => {
+                const d = docSnap.data();
+                // Show ONLY records that were actually submitted to Admin
+                if (typeof d.percentage === "number") {
+                    records.push({ id: docSnap.id, ...d });
+                }
+            });
+            records.sort((a, b) => Number(b.lastSubmittedAt || 0) - Number(a.lastSubmittedAt || 0));
+            this.quizRecordsCache = records;
+            this.quizRecordsLoadedOnce = true;
+            this.renderAdminQuizRecords();
+        } catch (err) {
+            console.error("[AdminQuizRecords] Load error:", err);
+            container.innerHTML = `<div class="admin-placeholder-box"><p style="color:var(--accent-red);">Failed to load quiz records: ${this.escapeQuizHtml(err.message)}</p></div>`;
+        }
+    }
+
+    renderAdminQuizRecords() {
+        const container = this.dom.adminQuizRecordsListContainer;
+        if (!container) return;
+
+        const selectedClass = this.dom.adminQuizRecordsClassSelector?.value || "all";
+        const q = this.quizRecordsSearchQuery || "";
+
+        // Base list filtered by Class & Search (drives the live counts on the 4 filter cards)
+        const baseFiltered = this.quizRecordsCache.filter((rec) => {
+            const classMatch = selectedClass === "all" || String(rec.standard) === String(selectedClass);
+            if (!classMatch) return false;
+            if (!q) return true;
+            return (
+                String(rec.name || "").toLowerCase().includes(q) ||
+                String(rec.userId || "").toLowerCase().includes(q) ||
+                String(rec.quizTitle || "").toLowerCase().includes(q) ||
+                String(rec.subject || "").toLowerCase().includes(q)
+            );
+        });
+
+        const countAll = baseFiltered.length;
+        const countAbove90 = baseFiltered.filter((r) => Number(r.percentage) >= 90).length;
+        const countAbove60 = baseFiltered.filter((r) => Number(r.percentage) >= 60).length;
+        const countBelow60 = baseFiltered.filter((r) => Number(r.percentage) < 60).length;
+
+        if (this.dom.quizRecCountAll) this.dom.quizRecCountAll.textContent = String(countAll);
+        if (this.dom.quizRecCountAbove90) this.dom.quizRecCountAbove90.textContent = String(countAbove90);
+        if (this.dom.quizRecCountAbove60) this.dom.quizRecCountAbove60.textContent = String(countAbove60);
+        if (this.dom.quizRecCountBelow60) this.dom.quizRecCountBelow60.textContent = String(countBelow60);
+
+        const activeFilter = this.quizRecordsFilter || "all";
+        const finalRows = baseFiltered.filter((r) => {
+            const pct = Number(r.percentage);
+            if (activeFilter === "above90") return pct >= 90;
+            if (activeFilter === "above60") return pct >= 60;
+            if (activeFilter === "below60") return pct < 60;
+            return true;
+        });
+
+        if (finalRows.length === 0) {
+            container.innerHTML = `<div class="admin-placeholder-box"><p>No matching submitted quiz records found.</p></div>`;
+            return;
+        }
+
+        container.innerHTML = finalRows.map((rec) => {
+            const pct = Number(rec.percentage);
+            const scoreClass = pct >= 90
+                ? "quiz-score-high"
+                : (pct >= 60 ? "quiz-score-mid" : "quiz-score-low");
+            const dateStr = rec.lastSubmittedAt
+                ? new Date(Number(rec.lastSubmittedAt)).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+                : "-";
+
+            return `
+                <div class="quiz-record-card">
+                    <div class="quiz-record-main">
+                        <span class="quiz-list-title">${this.escapeQuizHtml(rec.name || "Student")} <small style="color:var(--text-muted);font-weight:600;">(${this.escapeQuizHtml(rec.userId || "-")})</small></span>
+                        <span class="quiz-list-meta">Class ${this.escapeQuizHtml(rec.standard || "-")} • ${this.escapeQuizHtml(rec.quizTitle || "Quiz")}</span>
+                        <span class="quiz-list-meta">Attempt #${rec.submittedAttemptNumber || rec.totalAttempts || 1} (Total: ${rec.totalAttempts || 1}) • Correct: ${rec.correctCount || 0} • Wrong: ${rec.wrongCount || 0} • ${dateStr}</span>
+                    </div>
+                    <div class="quiz-record-side">
+                        <span class="quiz-score-pill ${scoreClass}">${pct}%</span>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+
+
+       async loadAndRenderAdminQuizzes() {
+        this.ensureQuizDomRefs();
+        try {
+            this.allQuizzesCache = await loadAllQuizzes(true);
+        } catch (err) {
+            console.error("[AdminQuizzes] Failed to load registry:", err);
+            this.allQuizzesCache = [];
+            if (this.dom.adminQuizListContainer) {
+                this.dom.adminQuizListContainer.innerHTML = `<div class="admin-placeholder-box"><p style="color:var(--accent-red);">Failed to load quiz registry: ${this.escapeQuizHtml(err.message)}</p></div>`;
+            }
+        }
+
+        if (this.dom.adminQuizCountBadge) {
+            const count = this.allQuizzesCache.length;
+            this.dom.adminQuizCountBadge.textContent = `${count} ${count === 1 ? "Quiz" : "Quizzes"}`;
+        }
+
+        this.switchQuizSubtab(this.activeQuizSubtab || "list");
+    }
+
+
+    renderAdminQuizList() {
+        const container = this.dom.adminQuizListContainer;
+        if (!container) return;
+
+             const selectedClass = this.dom.adminQuizListClassSelector?.value || "10";
+        const selectedSubject = this.dom.adminQuizListSubjectSelector?.value || "all";
+        const filtered = this.allQuizzesCache.filter((q) => {
+            const classMatch = selectedClass === "all"
+                || String(q.standard) === String(selectedClass)
+                || String(q.class) === String(selectedClass);
+            const subjectMatch = selectedSubject === "all"
+                || this.app.isSubjectMatch(q.subject || "", selectedSubject);
+            return classMatch && subjectMatch;
+        });
+
+
+                if (filtered.length === 0) {
+            const loadErrors = getQuizLoadErrors();
+            if (loadErrors.length > 0) {
+                const errLines = loadErrors
+                    .map((e) => `<div style="font-size:0.76rem;word-break:break-all;margin-top:6px;">${this.escapeQuizHtml(e)}</div>`)
+                    .join("");
+                container.innerHTML = `<div class="admin-placeholder-box" style="border-color:var(--accent-red);"><p style="color:var(--accent-red);font-weight:700;">Quiz failed to load:</p>${errLines}</div>`;
+                return;
+            }
+            container.innerHTML = `<div class="admin-placeholder-box"><p>No quizzes registered for Class ${this.escapeQuizHtml(selectedClass)} yet.</p></div>`;
+            return;
+        }
+
+
+        // Group quizzes by Subject
+        const grouped = new Map();
+        filtered.forEach((quiz) => {
+            const subject = quiz.subject || "General";
+            if (!grouped.has(subject)) grouped.set(subject, []);
+            grouped.get(subject).push(quiz);
+        });
+
+        let html = "";
+        grouped.forEach((quizzes, subject) => {
+            html += `<div class="quiz-subject-group">`;
+            html += `
+                <div class="quiz-subject-header">
+                    <h3>${this.escapeQuizHtml(subject)}</h3>
+                    <span class="admin-count-pill">${quizzes.length} ${quizzes.length === 1 ? "Quiz" : "Quizzes"}</span>
+                </div>
+                <div class="quiz-list-items">
+            `;
+
+                       quizzes.forEach((quiz) => {
+                const mins = quiz.timeLimitSec > 0 ? `${Math.round(quiz.timeLimitSec / 60)} min` : "No Limit";
+                const c = quiz.counts || { easy: 0, moderate: 0, hard: 0 };
+                html += `
+                    <div class="quiz-list-row">
+                        <div class="quiz-list-info">
+                            <span class="quiz-list-title">${this.escapeQuizHtml(quiz.title)}</span>
+                            <span class="quiz-list-meta">Class ${this.escapeQuizHtml(quiz.standard)} • ${this.escapeQuizHtml(quiz.chapter)} • ${quiz.totalQuestions} Qs (E:${c.easy} / M:${c.moderate} / H:${c.hard}) • Pass ${quiz.passingPercent}% • ${mins}</span>
+                        </div>
+                        <button type="button" class="btn-action btn-admin-preview-quiz" data-quiz-id="${this.escapeQuizHtml(quiz.id)}">
+                            Take Test
+                        </button>
+                    </div>
+                `;
+            });
+
+            html += `</div></div>`;
+        });
+
+        container.innerHTML = html;
+
+        container.querySelectorAll(".btn-admin-preview-quiz").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const quizId = btn.getAttribute("data-quiz-id");
+                const found = this.allQuizzesCache.find((q) => q.id === quizId);
+                if (found) {
+                    this.switchQuizSubtab("conduct");
+                    this.openAdminQuizSetup(found);
+                }
+            });
+        });
+
+    }
+
+    async renderAdminQuizConductSubjects() {
+        const grid = this.dom.adminQuizConductSubjectsView;
+        if (!grid) return;
+
+        const std = this.dom.adminQuizConductClassSelector?.value || "10";
+        let classQuizzes = [];
+        try {
+            classQuizzes = await getQuizzesForClass(std);
+        } catch (err) {
+            classQuizzes = this.allQuizzesCache.filter(
+                (q) => String(q.standard) === String(std) || String(q.class) === String(std)
+            );
+        }
+
+        if (classQuizzes.length === 0) {
+            grid.innerHTML = `<div class="admin-placeholder-box" style="grid-column: 1 / -1;"><p>No quizzes available to conduct for Class ${this.escapeQuizHtml(std)}.</p></div>`;
+            return;
+        }
+
+        // Group by subject so admin picks a subject card and starts the test
+        const bySubject = new Map();
+        classQuizzes.forEach((quiz) => {
+            const sub = quiz.subject || "General";
+            if (!bySubject.has(sub)) bySubject.set(sub, []);
+            bySubject.get(sub).push(quiz);
+        });
+
+               let html = "";
+        bySubject.forEach((quizzes, subject) => {
+            const totalQs = quizzes.reduce((acc, q) => acc + q.totalQuestions, 0);
+            const firstQuiz = quizzes[0];
+            html += `
+                <div class="experiment-card btn-conduct-subject-card" data-subject="${this.escapeQuizHtml(subject)}" style="cursor:pointer;">
+                    <div>
+                        <span class="experiment-card-badge badge-unlocked">CLASS ${this.escapeQuizHtml(std)} • ${quizzes.length} ${quizzes.length === 1 ? "TEST" : "TESTS"}</span>
+                        <div class="experiment-card-title">${this.escapeQuizHtml(subject)}</div>
+                        <div class="experiment-card-desc">${this.escapeQuizHtml(firstQuiz.title)} • ${totalQs} Total Questions</div>
+                    </div>
+                    <button type="button" class="btn-launch-exp btn-conduct-subject-start" data-subject="${this.escapeQuizHtml(subject)}">
+                        Start Test
+                    </button>
+                </div>
+            `;
+        });
+
+        grid.innerHTML = html;
+
+               grid.querySelectorAll(".btn-conduct-subject-card").forEach((card) => {
+            card.addEventListener("click", () => {
+                const sub = card.getAttribute("data-subject");
+                const matching = classQuizzes.filter((q) => (q.subject || "General") === sub);
+                if (matching.length > 0) {
+                    this.openAdminQuizSetup(matching[0]);
+                }
+            });
+        });
+    }
+
+    openAdminQuizSetup(quizObj) {
+        this.setupQuizTarget = quizObj;
+        const c = quizObj.counts || { easy: 0, moderate: 0, hard: 0 };
+        const defaultCount = Math.min(10, quizObj.totalQuestions);
+
+        this.activeQuizOptions = {
+            language: this.activeQuizOptions?.language || "en",
+            difficulty: "all",
+            count: defaultCount
+        };
+
+        this.dom.adminQuizConductSubjectsView?.classList.add("hidden");
+        this.dom.adminQuizConductClassBar?.classList.add("hidden");
+        this.dom.btnAdminQuizBackToSubjects?.classList.remove("hidden");
+        this.dom.adminQuizRunnerContainer?.classList.remove("hidden");
+
+        this.renderAdminQuizSetupView(c);
+    }
+
+    renderAdminQuizSetupView(countsOverride = null) {
+        const container = this.dom.adminQuizRunnerContainer;
+        const quiz = this.setupQuizTarget;
+        if (!container || !quiz) return;
+
+        const c = countsOverride || quiz.counts || { easy: 0, moderate: 0, hard: 0 };
+        const opts = this.activeQuizOptions;
+        const availableForDiff = opts.difficulty === "all"
+            ? quiz.totalQuestions
+            : (c[opts.difficulty] || 0);
+
+        const countPresets = [10, 20, 30, 50, 100];
+        if (opts.count !== "all" && opts.count > availableForDiff) {
+            opts.count = availableForDiff;
+        }
+
+        const diffButtonsHtml = [
+            { id: "all", label: `All (${quiz.totalQuestions})`, count: quiz.totalQuestions },
+            { id: "easy", label: `Easy (${c.easy})`, count: c.easy },
+            { id: "moderate", label: `Moderate (${c.moderate})`, count: c.moderate },
+            { id: "hard", label: `Hard (${c.hard})`, count: c.hard }
+        ].map((item) => `
+            <button type="button" class="quiz-pill-btn btn-setup-diff ${opts.difficulty === item.id ? "active" : ""}" data-diff="${item.id}" ${item.count === 0 ? "disabled" : ""}>
+                ${item.label}
+            </button>
+        `).join("");
+
+        const countButtonsHtml = countPresets.map((n) => `
+            <button type="button" class="quiz-pill-btn btn-setup-count ${opts.count === n ? "active" : ""}" data-count="${n}" ${availableForDiff < n ? "disabled" : ""}>
+                ${n}
+            </button>
+        `).join("") + `
+            <button type="button" class="quiz-pill-btn btn-setup-count ${opts.count === "all" || opts.count === availableForDiff ? "active" : ""}" data-count="all" ${availableForDiff === 0 ? "disabled" : ""}>
+                All (${availableForDiff})
+            </button>
+        `;
+
+        container.innerHTML = `
+            <div class="quiz-setup-card">
+                <div class="quiz-setup-header">
+                    <span class="experiment-card-badge badge-unlocked">CLASS ${this.escapeQuizHtml(quiz.standard)} • ${this.escapeQuizHtml(quiz.subject)}</span>
+                    <h3>${this.escapeQuizHtml(opts.language === "ur" ? quiz.titleUrdu : quiz.title)}</h3>
+                    <span class="quiz-list-meta">Total Pool: ${quiz.totalQuestions} Questions • Passing: ${quiz.passingPercent}%</span>
+                </div>
+
+                <div class="quiz-setup-group">
+                    <span class="quiz-setup-label">Language</span>
+                    <div class="quiz-setup-pills">
+                        <button type="button" class="quiz-pill-btn btn-setup-lang ${opts.language === "en" ? "active" : ""}" data-lang="en">English</button>
+                        <button type="button" class="quiz-pill-btn btn-setup-lang ${opts.language === "ur" ? "active" : ""}" data-lang="ur">اردو (Urdu)</button>
+                    </div>
+                </div>
+
+                <div class="quiz-setup-group">
+                    <span class="quiz-setup-label">Difficulty</span>
+                    <div class="quiz-setup-pills">${diffButtonsHtml}</div>
+                </div>
+
+                <div class="quiz-setup-group">
+                    <span class="quiz-setup-label">Number of Questions</span>
+                    <div class="quiz-setup-pills">${countButtonsHtml}</div>
+                </div>
+
+                <div class="quiz-runner-actions" style="justify-content:flex-end;margin-top:4px;">
+                    <button type="button" class="btn-action" id="btnStartConfiguredQuiz" ${availableForDiff === 0 ? "disabled" : ""}>
+                        Start Test
+                    </button>
+                </div>
+            </div>
+        `;
+
+        container.querySelectorAll(".btn-setup-lang").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                this.activeQuizOptions.language = btn.getAttribute("data-lang") === "ur" ? "ur" : "en";
+                this.renderAdminQuizSetupView(c);
+            });
+        });
+
+        container.querySelectorAll(".btn-setup-diff").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                this.activeQuizOptions.difficulty = btn.getAttribute("data-diff") || "all";
+                this.renderAdminQuizSetupView(c);
+            });
+        });
+
+        container.querySelectorAll(".btn-setup-count").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const raw = btn.getAttribute("data-count");
+                this.activeQuizOptions.count = raw === "all" ? "all" : Number(raw);
+                this.renderAdminQuizSetupView(c);
+            });
+        });
+
+        container.querySelector("#btnStartConfiguredQuiz")?.addEventListener("click", () => {
+            const desiredCount = this.activeQuizOptions.count === "all"
+                ? availableForDiff
+                : this.activeQuizOptions.count;
+            const session = buildQuizSession(quiz, {
+                language: this.activeQuizOptions.language,
+                difficulty: this.activeQuizOptions.difficulty,
+                count: desiredCount,
+                shuffle: true
+            });
+            if (session && session.questions.length > 0) {
+                this.startAdminQuizRunner(session);
+            }
+        });
+    }
+
+    startAdminQuizRunner(quizObj) {
+        this.activeQuiz = quizObj;
+        this.activeQuizIndex = 0;
+        this.activeQuizAnswers = {};
+        this.activeQuizSubmitted = false;
+
+        this.dom.adminQuizConductSubjectsView?.classList.add("hidden");
+        this.dom.adminQuizConductClassBar?.classList.add("hidden");
+        this.dom.btnAdminQuizBackToSubjects?.classList.remove("hidden");
+        this.dom.adminQuizRunnerContainer?.classList.remove("hidden");
+
+        this.renderAdminQuizRunnerView();
+    }
+
+    renderAdminQuizRunnerView() {
+        const container = this.dom.adminQuizRunnerContainer;
+        const quiz = this.activeQuiz;
+        if (!container || !quiz) return;
+
+        const isUr = quiz.selectedLanguage === "ur";
+        const dirAttr = isUr ? 'dir="rtl"' : 'dir="ltr"';
+        const displayTitle = isUr ? (quiz.titleUrdu || quiz.title) : quiz.title;
+
+        if (this.activeQuizSubmitted) {
+            let correctCount = 0;
+            quiz.questions.forEach((q) => {
+                if (this.activeQuizAnswers[q.id] === q.correctIndex) {
+                    correctCount++;
+                }
+            });
+            const percent = Math.round((correctCount / quiz.totalQuestions) * 100);
+            const passed = percent >= quiz.passingPercent;
+
+            let reviewHtml = "";
+            quiz.questions.forEach((q, idx) => {
+                const chosen = this.activeQuizAnswers[q.id];
+                const isRight = chosen === q.correctIndex;
+                const qText = isUr ? (q.questionUrdu || q.question) : q.question;
+                const optsList = isUr && Array.isArray(q.optionsUrdu) ? q.optionsUrdu : q.options;
+                const chosenText = chosen !== undefined ? optsList[chosen] : (isUr ? "جواب نہیں دیا" : "Not Answered");
+                const correctText = optsList[q.correctIndex];
+                const expText = isUr ? (q.explanationUrdu || q.explanation) : q.explanation;
+
+                reviewHtml += `
+                    <div class="quiz-list-row" style="text-align:${isUr ? "right" : "left"};" ${dirAttr}>
+                        <div class="quiz-list-info" style="width:100%;">
+                            <span class="quiz-list-title">${idx + 1}. ${this.escapeQuizHtml(qText)}</span>
+                            <span class="quiz-list-meta" style="color:${isRight ? "var(--accent-green)" : "var(--accent-red)"};">
+                                ${isUr ? "آپ کا جواب" : "Your Answer"}: ${this.escapeQuizHtml(chosenText)} ${isRight ? "✓" : `• ${isUr ? "درست جواب" : "Correct"}: ${this.escapeQuizHtml(correctText)}`}
+                            </span>
+                            ${expText ? `<span class="quiz-list-meta">${this.escapeQuizHtml(expText)}</span>` : ""}
+                        </div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = `
+                <div class="quiz-result-card">
+                    <span class="experiment-card-badge ${passed ? "badge-unlocked" : "badge-locked"}">
+                        ${passed ? "PASSED (ADMIN PREVIEW)" : "NEEDS REVIEW (ADMIN PREVIEW)"}
+                    </span>
+                    <div class="quiz-score-big">${correctCount} / ${quiz.totalQuestions} (${percent}%)</div>
+                    <p class="quiz-list-meta" style="margin-bottom:14px;">${this.escapeQuizHtml(displayTitle)} • Passing: ${quiz.passingPercent}%</p>
+                    <div class="quiz-list-items" style="margin-bottom:16px;">${reviewHtml}</div>
+                    <div class="quiz-runner-actions" style="justify-content:center;gap:10px;">
+                        <button type="button" class="btn-secondary-outline" id="btnAdminQuizChangeSetup">Change Options</button>
+                        <button type="button" class="btn-action" id="btnAdminQuizRetake">Retake Test</button>
+                    </div>
+                </div>
+            `;
+
+            container.querySelector("#btnAdminQuizChangeSetup")?.addEventListener("click", () => {
+                if (this.setupQuizTarget) {
+                    this.openAdminQuizSetup(this.setupQuizTarget);
+                }
+            });
+
+            container.querySelector("#btnAdminQuizRetake")?.addEventListener("click", () => {
+                this.startAdminQuizRunner(quiz);
+            });
+            return;
+        }
+
+        const q = quiz.questions[this.activeQuizIndex];
+        const selectedOpt = this.activeQuizAnswers[q.id];
+        const isLast = this.activeQuizIndex === quiz.totalQuestions - 1;
+        const diffClass = `quiz-diff-${q.difficulty || "moderate"}`;
+        const qText = isUr ? (q.questionUrdu || q.question) : q.question;
+        const optsList = isUr && Array.isArray(q.optionsUrdu) ? q.optionsUrdu : q.options;
+
+        let optionsHtml = "";
+        optsList.forEach((optText, oIdx) => {
+            const isSelected = selectedOpt === oIdx;
+            optionsHtml += `
+                <button type="button" class="quiz-option-btn ${isSelected ? "selected" : ""}" data-opt-index="${oIdx}" style="text-align:${isUr ? "right" : "left"};" ${dirAttr}>
+                    ${String.fromCharCode(65 + oIdx)}. ${this.escapeQuizHtml(optText)}
+                </button>
+            `;
+        });
+
+        container.innerHTML = `
+            <div class="quiz-runner-progress">
+                <span>${this.escapeQuizHtml(displayTitle)} <span class="quiz-diff-badge ${diffClass}">${this.escapeQuizHtml(q.difficulty || "moderate")}</span></span>
+                <span>Question ${this.activeQuizIndex + 1} / ${quiz.totalQuestions}</span>
+            </div>
+            <h3 class="quiz-runner-question" style="text-align:${isUr ? "right" : "left"};" ${dirAttr}>${this.escapeQuizHtml(qText)}</h3>
+            <div class="quiz-options-grid">${optionsHtml}</div>
+            <div class="quiz-runner-actions">
+                <button type="button" class="btn-secondary-outline" id="btnAdminQuizPrev" ${this.activeQuizIndex === 0 ? "disabled" : ""}>Previous</button>
+                <button type="button" class="btn-action" id="btnAdminQuizNext">${isLast ? "Submit Test" : "Next Question"}</button>
+            </div>
+        `;
+
+        container.querySelectorAll(".quiz-option-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const idx = Number(btn.getAttribute("data-opt-index"));
+                this.activeQuizAnswers[q.id] = idx;
+                this.renderAdminQuizRunnerView();
+            });
+        });
+
+        container.querySelector("#btnAdminQuizPrev")?.addEventListener("click", () => {
+            if (this.activeQuizIndex > 0) {
+                this.activeQuizIndex--;
+                this.renderAdminQuizRunnerView();
+            }
+        });
+
+        container.querySelector("#btnAdminQuizNext")?.addEventListener("click", () => {
+            if (isLast) {
+                this.activeQuizSubmitted = true;
+            } else {
+                this.activeQuizIndex++;
+            }
+            this.renderAdminQuizRunnerView();
+        });
+    }
+
 
 
     // ========================================================
@@ -686,9 +1435,7 @@ export class AdminControlsManager {
             }
         });
 
-        const totalMinutes = Math.round(totalDurationSeconds / 60);
-
-        if (this.dom.usersDirProfileLastSeen) {
+             if (this.dom.usersDirProfileLastSeen) {
             this.dom.usersDirProfileLastSeen.textContent = lastSeenTimestamp > 0
                 ? this.formatLastSeen(lastSeenTimestamp)
                 : "Never";
@@ -696,8 +1443,67 @@ export class AdminControlsManager {
         if (this.dom.usersDirProfileTotalExps) {
             this.dom.usersDirProfileTotalExps.textContent = String(totalExperiments);
         }
-                if (this.dom.usersDirProfileActiveMins) {
-            this.dom.usersDirProfileActiveMins.textContent = `${totalMinutes} ${totalMinutes === 1 ? "min" : "mins"}`;
+        if (this.dom.usersDirProfileActiveMins) {
+            this.dom.usersDirProfileActiveMins.textContent = this.formatDuration(totalDurationSeconds);
+        }
+
+        const attemptsEl = this.dom.usersDirProfileQuizAttempts || document.getElementById("usersDirProfileQuizAttempts");
+        const questionsEl = this.dom.usersDirProfileTotalQuestions || document.getElementById("usersDirProfileTotalQuestions");
+
+        if (isTeacher) {
+            if (attemptsEl) attemptsEl.textContent = "0";
+            if (questionsEl) questionsEl.textContent = "0";
+        } else {
+            this.loadUserQuizStats(userObj.uid, attemptsEl, questionsEl);
+        }
+    }
+
+    /**
+     * Fetches total quiz attempts and total submitted questions for a single student
+     * with in-memory caching to protect Firebase Spark Plan read quotas.
+     */
+    async loadUserQuizStats(uid, attemptsEl, questionsEl) {
+        if (!uid) return;
+
+        if (this.userQuizStatsCache.has(uid)) {
+            const cached = this.userQuizStatsCache.get(uid);
+            if (attemptsEl) attemptsEl.textContent = String(cached.totalAttempts);
+            if (questionsEl) questionsEl.textContent = String(cached.totalQuestions);
+            return;
+        }
+
+        if (attemptsEl) attemptsEl.textContent = "...";
+        if (questionsEl) questionsEl.textContent = "...";
+
+        try {
+            const q = query(collection(db, "quiz_results"), where("uid", "==", uid));
+            const snap = await getDocs(q);
+
+            let totalAttempts = 0;
+            let totalQuestions = 0;
+
+            snap.forEach((docSnap) => {
+                const d = docSnap.data();
+                totalAttempts += Math.max(0, Number(d.totalAttempts) || 0);
+                if (typeof d.totalQuestions === "number") {
+                    totalQuestions += Math.max(0, d.totalQuestions);
+                }
+            });
+
+            const stats = { totalAttempts, totalQuestions };
+            this.userQuizStatsCache.set(uid, stats);
+
+            // Only update DOM if this student's profile is still open
+            if (this.selectedDirUser?.uid === uid) {
+                if (attemptsEl) attemptsEl.textContent = String(totalAttempts);
+                if (questionsEl) questionsEl.textContent = String(totalQuestions);
+            }
+        } catch (err) {
+            console.warn("[AdminUsersDir] Failed to load student quiz stats:", err.message);
+            if (this.selectedDirUser?.uid === uid) {
+                if (attemptsEl) attemptsEl.textContent = "0";
+                if (questionsEl) questionsEl.textContent = "0";
+            }
         }
     }
 
