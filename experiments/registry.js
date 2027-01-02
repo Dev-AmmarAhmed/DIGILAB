@@ -24,6 +24,17 @@ export const REGISTERED_EXPERIMENTS = [
     "../experiments/10/science-1/2d-06RefractionOfLight.js",
     "../experiments/10/science-1/3d-06RefractionOfLight.js",
 
+       // Class 10 • Science 1 • Chapter 7: Lenses
+    "../experiments/10/science-1/2d-07Lenses.js",
+    "../experiments/10/science-1/3d-07Lenses.js",
+
+      // Class 10 • Science 1 • Chapter 4: Effects of Electric Current (Ohm's Law)
+    "../experiments/10/science-1/2d-04OhmsLaw.js",
+    "../experiments/10/science-1/3d-04OhmsLaw.js",
+
+      // Class 10 • Science 1 • Chapter 5: Heat (Hope's Apparatus)
+    "../experiments/10/science-1/2d-05Heat.js",
+    "../experiments/10/science-1/3d-05Heat.js",
 
 
 ];
